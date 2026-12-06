@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(19);
+select plan(25);
 -- Reset only reserved synthetic IDs inside this rolled-back test transaction.
 delete from auth.users where id in ('11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222');
 delete from public.authorized_emails where email in ('fixture-1@example.test','fixture-2@example.test');
@@ -80,5 +80,23 @@ reset role;
 set local role anon;
 select throws_ok($$select * from public.workouts$$,'42501',null,'anonymous access rejected');
 reset role;
+-- Privileged cleanup is distinct from browser deletion permissions.
+select lives_ok($$delete from public.provider_connections where id='10000000-0000-0000-0000-000000000001'$$,
+  'provider cleanup cascades without FK errors');
+select is((select count(*) from (
+  select user_id from public.exercise_catalog union all
+  select user_id from public.workouts union all
+  select user_id from public.workout_exercises union all
+  select user_id from public.workout_sets
+) remaining where user_id='11111111-1111-1111-1111-111111111111'),0::bigint,
+  'provider cleanup removes its catalog, workouts, exercises and sets');
+select is((select count(*) from public.workouts where user_id='22222222-2222-2222-2222-222222222222'),1::bigint,
+  'provider cleanup preserves the other owner');
+select lives_ok($$delete from auth.users where id='22222222-2222-2222-2222-222222222222'$$,
+  'Auth account cleanup cascades without FK errors');
+select is((select count(*) from public.profiles where user_id='22222222-2222-2222-2222-222222222222'),0::bigint,
+  'Auth account cleanup removes profile');
+select is((select count(*) from public.workout_sets where user_id='22222222-2222-2222-2222-222222222222'),0::bigint,
+  'Auth account cleanup removes descendant sets');
 select * from finish();
 rollback;

@@ -12,8 +12,8 @@ Deployment, provider encryption/key recovery, credential revocation, disconnect/
 - `npm run build`: passed, including TypeScript compilation.
 - `bash -n scripts/test-db.sh scripts/start-local.sh`: passed.
 - `git diff --check`: passed.
-- `npm run test:db`: blocked before database startup; Docker is not installed. The 19 authorization/constraint assertions have not run. T1 remains pending database validation.
+- `npm run test:db`: passed after Docker installation: 6 schema assertions and 25 authorization/constraint/cleanup assertions. All three local migrations applied. The first run exposed a catalog FK blocking account cleanup; an additive migration fixes cascading cleanup and six regression assertions cover provider/account removal and isolation. These tests cover local database behavior, not the complete disconnect/account-deletion workflows or backup cleanup.
 - `npm run test:e2e`: browser launch failed because Chromium is absent. A temporary headless-browser installation was attempted, but Playwright reports mac13-arm64 unsupported. CI uses Ubuntu; CI has not been run in this session. No Safari/PWA validation is claimed.
 - Dependencies are pinned to the original lockfile's resolved versions, preserving the existing graph. Installation reports five dependency audit findings (two moderate, three high); these remain to be assessed before pilot release.
 
-Next: run local migrations and database tests with Docker, resolve any failures, then T2 browser authentication and fixture views. Live Hevy work remains gated on G0/G1; see [provider feasibility](provider-feasibility.md).
+Next: T2 browser authentication and fixture views. Live Hevy work remains gated on G0/G1; see [provider feasibility](provider-feasibility.md).
