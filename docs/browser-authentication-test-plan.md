@@ -12,8 +12,8 @@ The browser test session validates the real local Google OAuth flow. It must run
   - origin: `http://localhost:5173`
   - callback: `http://127.0.0.1:54321/auth/v1/callback`
 - Test identities:
-  - invited: `dbr.bejarano@gmail.com`
-  - non-invited: `the.harvey.agent@gmail.com`
+  - invited: a maintainer-invited verified identity
+  - non-invited: a separately controlled noninvited identity
 - The app includes an explicit Google sign-in control, callback handler, profile activation call, and authenticated/denied views. These product UI pieces are not implemented yet.
 
 ## Automated browser baseline
@@ -21,6 +21,8 @@ The browser test session validates the real local Google OAuth flow. It must run
 ```bash
 npm run test:e2e
 ```
+
+Do not enable traces or screenshots when using live identities or health data.
 
 The Playwright suite owns `tests/e2e/` and starts Vite automatically. It currently verifies that Chromium can load the application shell. Browser traces are retained on the first retry and are ignored by Git.
 

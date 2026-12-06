@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildAuthCallbackUrl, safeNextPath } from '../src/lib/auth-routing'
+import { buildAuthCallbackUrl, safeNextPath } from '../apps/web/src/lib/auth-routing'
 
 describe('OAuth callback routing', () => {
   it('builds a local callback URL on the application origin', () => {

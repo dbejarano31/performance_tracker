@@ -14,7 +14,7 @@ Docker containers, volumes, generated Supabase files, `node_modules`, build outp
 
 ## One-time setup
 
-1. Install Docker, Node.js, and the Infisical CLI.
+1. Install Docker, Node.js 22.18.0 (`nvm use`) and npm 10.9.3. Infisical is needed only for the existing live Google OAuth setup. Synthetic database checks need no provider credentials.
 2. Copy the non-secret contract:
 
    ```bash
@@ -50,7 +50,7 @@ npm run test:e2e
 ./scripts/test-db.sh
 ```
 
-`test-db.sh` is intentionally independent of Google OAuth. It validates migrations and RLS on a fresh database-only Supabase stack.
+`test-db.sh` is intentionally independent of Google OAuth. It applies pending local migrations and validates RLS on the database-only Supabase stack. Tests use synthetic records inside rolled-back transactions. `supabase/seed.sql` contains only two invented users and workouts. Never apply this seed to production.
 
 ## Reset local database state
 
@@ -66,3 +66,11 @@ This affects only local development data. Migrations recreate the database schem
 ## Deployment rule
 
 Never create schema or RLS resources manually in Supabase Studio as the canonical deployment path. Create an ordered migration, add or update pgTAP coverage, and deploy the migration through the target environment's Supabase workflow.
+
+## Current foundation and limits
+
+The web entry point lives in `apps/web/src`. `packages/contracts`, `packages/metrics` and `packages/hermes-mcp` reserve the agreed responsibilities; consumers are deferred to their task slices. The browser remains an empty scaffold with callback URL unit tests.
+
+The additive foundation migration renames `profiles.id` to `user_id`, adds workout ownership constraints and restricts imported tables to reads. Active enrollment is checked against the persisted verified Auth email, including after invitation revocation. A migration preserves the original schema history; do not edit an applied migration.
+
+The existing Infisical `dev` label identifies a secrets location, not a second hosted app environment. Microsoft OAuth, browser login screens and real Safari/PWA checks remain T2/G2 work. Existing Google bootstrap is preserved; do not use live OAuth for database fixtures.

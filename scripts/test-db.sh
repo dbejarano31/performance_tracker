@@ -20,6 +20,10 @@ SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET="test-client-secret" \
     --workdir "$ROOT_DIR" \
     --exclude "$EXCLUDED_SERVICES"
 
+SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID="test-client-id" \
+SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET="test-client-secret" \
+  npx --yes supabase@2.116.0 migration up --local --workdir "$ROOT_DIR"
+
 DB_CONTAINER="$(docker ps -q \
   --filter label=com.supabase.cli.project=performance_tracker \
   --filter name=supabase_db_)"
@@ -42,7 +46,7 @@ for test_file in "${TEST_FILES[@]}"; do
     psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$test_file")"
   printf '%s\n' "$OUTPUT"
 
-  if grep -Eq '(^|[[:space:]])not ok[[:space:]]' <<<"$OUTPUT"; then
+  if grep -Eq '(^|[[:space:]])not ok[[:space:]]|Looks like you (planned|failed|ran)' <<<"$OUTPUT"; then
     printf 'pgTAP assertion failure in %s\n' "$test_file" >&2
     exit 1
   fi
