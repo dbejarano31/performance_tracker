@@ -2,6 +2,13 @@
 
 This handoff accompanies [the implementation specification](Performance_Tracker_Implementation_Spec.md). That specification is the product and implementation baseline. The original architecture draft is historical context; do not use it to reintroduce coaching, calendars, check-ins, unconditional personal API keys, or three hosted environments.
 
+## Current next assignment — 7 December 2026
+
+The local Hevy slice and descriptive metrics now exist; do not restart the original bootstrap assignment below. Read [Apple Health companion and agent context scope](Apple_Health_And_Agent_Implementation_Scope.md) with the implementation specification. Daniel approved a dedicated iPhone companion for sleep, steps/activity energy and resting heart rate, using Huawei → Apple Health where verified. Direct Huawei cloud integration is deferred. AH0 (coverage, Xcode/signing and reachable HTTPS proof) is the next bounded assignment. Scope shared contracts with ingestion; implement and activate the read-only agent layer afterward. Current Hevy limitations and tests are recorded in the runbook.
+
+Implementation has started under the addendum: `apps/ios-companion/Companion.xcodeproj` builds unsigned with Xcode 27.2; its five Swift journal/contract tests pass. A closed native upload handler and additive Apple Health migration have 33 synthetic database assertions (run with schema/fixtures rolled back). The endpoint is disabled pending actual phone coverage/signing and reachable HTTPS proof; no Apple Health data or agent access is enabled. Continue with [the first-device checklist](apple-health-device-checklist.md), then mappings/ingestion, source-aware dashboard and the read-only agent API/MCP. Do not equate this foundation with full AH0–AH5 completion.
+
+
 ## Operating model
 
 Use a primary coding agent in VS Code, or its repository-aware CLI in the same workspace. Keep one agent accountable for the shared schema, contracts and completed vertical slices. Daniel reviews working behavior and meaningful diffs before production promotion.

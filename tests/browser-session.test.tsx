@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../apps/web/src/App'
+import { AccessDenied, SessionExpired, type Backend } from '../apps/web/src/lib/backend'
+import type { BrowserSnapshot } from '../packages/contracts/browser'
+
+afterEach(cleanup)
+const snapshot: BrowserSnapshot = {
+  profile: { user_id: 'test-owner', display_name: 'Synthetic owner', timezone: 'Europe/Brussels', preferred_unit_system: 'metric' },
+  workouts: [], connections: [], truncated: false,
+}
+function harness(load: Backend['load'], signOut: Backend['signOut'] = async () => {}) {
+  let notify = () => {}
+  const backend: Backend = {
+    mode: 'supabase', initialize: async () => {}, load,
+    subscribe(fn) { notify = fn; return () => {} }, signIn: async () => {}, signOut,
+  }
+  return { backend, notify: () => notify() }
+}
+
+describe('browser session isolation', () => {
+  it('discards a late response from the previous identity', async () => {
+    let resolveOld!: (value: BrowserSnapshot) => void
+    const pending = new Promise<BrowserSnapshot>(resolve => { resolveOld = resolve })
+    const load = vi.fn<Backend['load']>().mockReturnValueOnce(pending).mockResolvedValueOnce(null)
+    const test = harness(load)
+    render(<App backend={test.backend}/>)
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+    act(test.notify)
+    await screen.findByText('Welcome back')
+    await act(async () => { resolveOld(snapshot) })
+    expect(screen.queryByText('Synthetic owner')).toBeNull()
+    expect(screen.queryByText('The bigger picture.')).toBeNull()
+  })
+  it('clears records on revoked access and distinguishes an expired session', async () => {
+    const load = vi.fn<Backend['load']>().mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new AccessDenied()).mockRejectedValueOnce(new SessionExpired())
+    const test = harness(load)
+    render(<App backend={test.backend}/>)
+    await screen.findByText('Synthetic owner')
+    act(test.notify)
+    await screen.findByText('Access not granted')
+    expect(screen.queryByText('Synthetic owner')).toBeNull()
+    act(test.notify)
+    await screen.findByText('Welcome back')
+    expect(screen.getByRole('alert').textContent).toContain('Your session has ended')
+  })
+  it('keeps records cleared if sign-out fails and later auth events arrive', async () => {
+    const load = vi.fn<Backend['load']>().mockResolvedValue(snapshot)
+    const test = harness(load, async () => { throw new Error('Offline') })
+    render(<App backend={test.backend}/>)
+    await screen.findByText('Synthetic owner')
+    fireEvent.click(screen.getByRole('button', { name: /^Sign out$/ }))
+    await screen.findByRole('alert')
+    act(test.notify)
+    await screen.findByText('Welcome back')
+    expect(screen.queryByText('Synthetic owner')).toBeNull()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+  it('renders provider names and notes as text rather than markup', async () => {
+    const note = '<img src=x onerror="alert(1)">'
+    const payload: BrowserSnapshot = { ...snapshot, workouts: [{
+      id: 'synthetic-untrusted', name: '<script>provider label</script>', notes: note,
+      started_at: new Date().toISOString(), workout_exercises: [],
+    }] }
+    const test = harness(async () => payload)
+    render(<App backend={test.backend}/>)
+    await screen.findByText('Synthetic owner')
+    fireEvent.click(screen.getByRole('link', { name: 'Workout history' }))
+    fireEvent.click(screen.getByRole('button', { name: /provider label/ }))
+    expect(screen.getByText(note).textContent).toBe(note)
+    expect(document.querySelector('img[src="x"]')).toBeNull()
+    expect(document.querySelector('script')).toBeNull()
+  })
+
+})

@@ -1,6 +1,6 @@
 # Performance Tracker decisions
 
-Updated 6 December 2026 after the completed specification interview. This is the compact decision record. The detailed implementation baseline is [Performance Tracker implementation specification](Performance_Tracker_Implementation_Spec.md).
+Updated 7 December 2026 with the approved next-connector scope, following the 6 December specification interview. This is the compact decision record. The detailed implementation baseline is [Performance Tracker implementation specification](Performance_Tracker_Implementation_Spec.md).
 
 ## Purpose and responsibilities
 
@@ -41,7 +41,9 @@ The 90-day limit applies only to initial backfill. Subsequently imported history
 
 ## Future data sources
 
-Apple Health, Huawei Health, and Oura remain required roadmap integrations. They are not acceptance requirements for the first Hevy-and-agent milestone. Their delivery order, metric coverage, permissions, and supported access mechanisms still need to be established. A small native iPhone companion or existing exporter is allowed for future Apple Health ingestion while the dashboard remains a PWA.
+The next connector is Apple Health through a dedicated iPhone companion; the dashboard remains a PWA. Initial types are sleep, steps, active energy and resting heart rate where actually supplied. Daniel approved this scope and chose a dedicated companion rather than an exporter. Huawei-origin data remains required, but a separate Huawei API connector is deferred in favor of Huawei Health → Apple Health, subject to real-device coverage proof. Oura remains a later required roadmap source whose access/coverage must still be established.
+
+See [Apple Health companion and agent context scope](Apple_Health_And_Agent_Implementation_Scope.md) for AH0–AH5 and the following read-only agent layer. Design the shared contracts alongside ingestion; configure real Hermes retrieval after the owner-scoped API, credential and adapter slices work.
 
 When multiple sources contain the same metric or copied activity, preserve provenance and use one selected source per user/metric for default presentation. Do not silently average devices or double count records.
 

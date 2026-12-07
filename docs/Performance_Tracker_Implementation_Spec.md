@@ -1,6 +1,6 @@
 # Performance Tracker implementation specification
 
-Version 1.0 · 6 December 2026
+Version 1.1 · 7 December 2026 (roadmap scope update; original first-release baseline retained)
 
 **Status:** Product decisions confirmed through the specification interview. This is the implementation baseline for the first release. Provider approval, live-account integration proofs, and deployment checks remain delivery gates; they have not been completed by writing this specification.
 
@@ -39,7 +39,7 @@ Daniel uses an iPhone, a Huawei watch, Hevy, and an existing VPS-hosted Hermes a
 
 No in-app AI, chat, coaching profile or goals store; check-in workflow; calendar integration; workout editor; routine/program editor; habit, task or meal logger; social/sharing feature; partner dashboard; native mobile application; universal readiness score; generic provider proxy; arbitrary SQL tool; or write tool for agents.
 
-Apple Health, Huawei Health, and Oura remain required roadmap integrations. They are not first-release acceptance criteria. A later native iPhone bridge or existing exporter is allowed for Apple Health; the dashboard remains a PWA.
+Apple Health and Oura remain roadmap connectors, and Huawei-origin data remains required. The approved next connector is a dedicated iPhone HealthKit companion for sleep, steps, active energy and resting heart rate where actually available. Huawei Health → Apple Health is the preferred path; defer a direct Huawei cloud connector unless this path misses required coverage. The dashboard remains a PWA. These additions are scoped in [Apple Health companion and agent context scope](Apple_Health_And_Agent_Implementation_Scope.md), which distinguishes agreed choices from unproven device/provider details.
 
 ### Explicit review item
 
@@ -301,14 +301,14 @@ Use local database integration tests for RLS/constraints; deterministic metric f
 
 | Extension | Direction and gate |
 |---|---|
-| Huawei Health | Daniel's required wearable source. Prove official access, account/developer region and eligibility, target-watch data, scopes, history, latency and revocation. Cloud REST is documented, but approval and usable metrics are not assumed. [F1] |
+| Huawei Health | Required upstream data source, delivered through Apple Health where verified. Direct cloud/API work is deferred; reopen only for essential coverage/history gaps. Prove the actual watch/app export types, provenance, history and correction propagation. [F1] |
 | Oura | Girlfriend's direct wearable source. Prove current OAuth access/entitlement, scopes, sleep and heart metric coverage, timestamp semantics and corrections. Check current API requirements rather than assuming old personal-token instructions. [F2] |
-| Apple Health | Required source for Apple Watch and possible overlapping records. Plan an authorized native iOS companion or evaluated existing exporter/import. Apple documents device-side HealthKit setup and permissions; do not promise direct PWA access. Validate delivery, distribution, cost and background behavior separately. [F3] |
+| Apple Health | Next connector: dedicated Swift/SwiftUI companion, initially reading sleep, steps, active energy and resting heart rate. Prove Huawei sharing on the actual iPhone; preserve writer/device provenance and one selected source per metric. Native signing, read permissions, history, background delivery, deletion and reachable HTTPS are explicit work. The PWA remains the dashboard. See the approved scope addendum. [F3] |
 | Multiple sources | Preserve provenance; select one source per user/metric for default charts/summaries. Keep alternatives available and never silently sum/average duplicates. Establish equivalence before deduplicating copied workouts or sleep sessions. |
 | Future metric model | Add connector-specific migrations and typed sample/interval/daily contracts only after observing data. Candidate needs are sleep, resting heart rate, HRV, activity and source-recorded cycle context; exact availability/selection requires its own connector specification. Do not infer menstrual phase or medical conclusions in the hub. |
 | Older history | Review the 90-day initial backfill decision using pilot value, access limits, storage and import cost. |
 
-Huawei and Oura feasibility can be investigated independently after the Hevy slice. Their implementation order follows demonstrated access and value for the two users; neither blocks the agreed first release. Do not build an empty generic health warehouse, native companion or new tracker UI in anticipation of these connectors.
+Apple Health companion feasibility (AH0 in the scope addendum) is the next bounded assignment following the working local Hevy slice. Oura remains a later connector decision. The direct Huawei API is a fallback, not parallel default work. Scope the shared agent interface during ingestion design, then implement/activate the owner-scoped read API and MCP adapter after the connector is proven. Do not build an empty generic health warehouse or a duplicate native dashboard.
 
 ## 16. Source references
 

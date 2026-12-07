@@ -1,0 +1,6 @@
+// Copy to ignored Local.xcconfig. Replace with your signed bundle/team identity.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.performance-tracker.companion
+// xcconfig treats // as a comment; $() preserves a literal https:// URL.
+SUPABASE_URL = https:/$()/your-reachable-backend.example
+SUPABASE_ANON_KEY = your-public-anon-key

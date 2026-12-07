@@ -1,0 +1,255 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		23F429E9B8BBAE9B5AFC5390 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = C39F12179C862F82E3791E0F /* Supabase */; };
+		5B2D2E1CD1EA09990CD4EACE /* HealthSyncCore in Frameworks */ = {isa = PBXBuildFile; productRef = F5AE27228AC34400DE4A3768 /* HealthSyncCore */; };
+		5F6AEC36A25605757169CABB /* Sources/Companion/CompanionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B178F2B169E0EC6992A746 /* Sources/Companion/CompanionModel.swift */; };
+		72238B30F0AD429D03013BAF /* Sources/Companion/CompanionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C1593C639C234E0DF8B324E /* Sources/Companion/CompanionApp.swift */; };
+		734BC11F7ECC653C0430D603 /* Sources/Companion/HealthReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3265A7C5170823B612FFB4 /* Sources/Companion/HealthReader.swift */; };
+		F4806A2C66000D1AE33B6BD2 /* Sources/Companion/ProtectedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC15D2CF3B9AB4581F7903C9 /* Sources/Companion/ProtectedStore.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4C1593C639C234E0DF8B324E /* Sources/Companion/CompanionApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/Companion/CompanionApp.swift; sourceTree = "<group>"; };
+		6D3265A7C5170823B612FFB4 /* Sources/Companion/HealthReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/Companion/HealthReader.swift; sourceTree = "<group>"; };
+		A8792157CB4F27FB949C035F /* Companion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Companion.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B79606FB3AFEA5BD1609ED40 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		BC15D2CF3B9AB4581F7903C9 /* Sources/Companion/ProtectedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/Companion/ProtectedStore.swift; sourceTree = "<group>"; };
+		F8B178F2B169E0EC6992A746 /* Sources/Companion/CompanionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/Companion/CompanionModel.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		E2AA269EB967A8853A258BFA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				23F429E9B8BBAE9B5AFC5390 /* Supabase in Frameworks */,
+				5B2D2E1CD1EA09990CD4EACE /* HealthSyncCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A3E27B8CA818264D75C8D81 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A8792157CB4F27FB949C035F /* Companion.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AD936FCBED631FA67E05C3EA = {
+			isa = PBXGroup;
+			children = (
+				4C1593C639C234E0DF8B324E /* Sources/Companion/CompanionApp.swift */,
+				F8B178F2B169E0EC6992A746 /* Sources/Companion/CompanionModel.swift */,
+				6D3265A7C5170823B612FFB4 /* Sources/Companion/HealthReader.swift */,
+				BC15D2CF3B9AB4581F7903C9 /* Sources/Companion/ProtectedStore.swift */,
+				B79606FB3AFEA5BD1609ED40 /* Base.xcconfig */,
+				0A3E27B8CA818264D75C8D81 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		34A04005BCAF206EEC990BD9 /* Companion */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A807E8A027297B0B93701FB /* Build configuration list for PBXNativeTarget "Companion" */;
+			buildPhases = (
+				878A52FC5FF6A57D50B7B870 /* Sources */,
+				E2AA269EB967A8853A258BFA /* Frameworks */,
+				41D311A605520FC7B8B9A980 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Companion;
+			packageProductDependencies = (
+				C39F12179C862F82E3791E0F /* Supabase */,
+				F5AE27228AC34400DE4A3768 /* HealthSyncCore */,
+			);
+			productName = Companion;
+			productReference = A8792157CB4F27FB949C035F /* Companion.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		244210E48437B6556980A702 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1640;
+				TargetAttributes = {
+					34A04005BCAF206EEC990BD9 = {
+						SystemCapabilities = {
+							com.apple.HealthKit = {
+								enabled = 1;
+							};
+						};
+					};
+				};
+			};
+			buildConfigurationList = B4E10CAA9C5E22150B71559C /* Build configuration list for PBXProject "Companion" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AD936FCBED631FA67E05C3EA;
+			packageReferences = (
+				4D7594E57F7D03F35EDE2D31 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				0D45F5FD462B8C70BFFB1002 /* XCLocalSwiftPackageReference "." */,
+			);
+			productRefGroup = 0A3E27B8CA818264D75C8D81 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				34A04005BCAF206EEC990BD9 /* Companion */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		41D311A605520FC7B8B9A980 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		878A52FC5FF6A57D50B7B870 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				72238B30F0AD429D03013BAF /* Sources/Companion/CompanionApp.swift in Sources */,
+				5F6AEC36A25605757169CABB /* Sources/Companion/CompanionModel.swift in Sources */,
+				734BC11F7ECC653C0430D603 /* Sources/Companion/HealthReader.swift in Sources */,
+				F4806A2C66000D1AE33B6BD2 /* Sources/Companion/ProtectedStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0B0C687DF8B6B8DC790B519C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B79606FB3AFEA5BD1609ED40 /* Base.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		6C7EFF6369083C8E1F2B1994 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B79606FB3AFEA5BD1609ED40 /* Base.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Companion.entitlements;
+				DEVELOPMENT_TEAM = G4LLM99982;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		73EBF6644258C120893E685D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B79606FB3AFEA5BD1609ED40 /* Base.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		DD75E2CB1C510A828AC72D96 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B79606FB3AFEA5BD1609ED40 /* Base.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Companion.entitlements;
+				DEVELOPMENT_TEAM = G4LLM99982;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4A807E8A027297B0B93701FB /* Build configuration list for PBXNativeTarget "Companion" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6C7EFF6369083C8E1F2B1994 /* Debug */,
+				DD75E2CB1C510A828AC72D96 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B4E10CAA9C5E22150B71559C /* Build configuration list for PBXProject "Companion" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73EBF6644258C120893E685D /* Debug */,
+				0B0C687DF8B6B8DC790B519C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		0D45F5FD462B8C70BFFB1002 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		4D7594E57F7D03F35EDE2D31 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.40.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C39F12179C862F82E3791E0F /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D7594E57F7D03F35EDE2D31 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+		F5AE27228AC34400DE4A3768 /* HealthSyncCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0D45F5FD462B8C70BFFB1002 /* XCLocalSwiftPackageReference "." */;
+			productName = HealthSyncCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 244210E48437B6556980A702 /* Project object */;
+}

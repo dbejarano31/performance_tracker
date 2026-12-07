@@ -1,0 +1,177 @@
+import Foundation
+import SwiftUI
+import Supabase
+import HealthSyncCore
+
+@MainActor final class CompanionModel: ObservableObject {
+    @Published var status = "Sign in to begin."
+    @Published var signedIn = false
+    @Published var paired = false
+    @Published var busy = false
+    @Published var coverage: [String: String] = [:]
+    @Published var lastAcknowledgment: Date?
+    private let protected = ProtectedStore()
+    private let reader = HealthReader()
+    private var client: SupabaseClient?
+    private var baseURL: URL?
+    private var publicKey: String?
+    private var owner: UUID?
+    private var state: PairedState?
+    private let stateKey = "health-sync-state"
+    struct Pairing: Codable {
+        let connection_id: UUID; let device_id: UUID; let generation: Int
+        let backfill_start_at: String; let device_token: String
+    }
+    struct PairedState: Codable { let owner: UUID; let pairing: Pairing; var journal: SyncJournal }
+    struct Envelope<T: Decodable>: Decodable { let schema_version: String; let data: T }
+    enum Failure: Error { case configuration, authentication, server(Int), expiredIdentity, invalidResponse }
+    init() {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "SupabaseURL") as? String,
+              let url = URL(string: raw), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              let key = Bundle.main.object(forInfoDictionaryKey: "SupabaseAnonKey") as? String, !key.isEmpty, !key.contains("$(") else {
+            status = "Set the public backend URL and anon key in Local.xcconfig. A trusted HTTPS endpoint reachable from this phone is required."; return
+        }
+        baseURL = url; publicKey = key
+        client = SupabaseClient(supabaseURL: url, supabaseKey: key, options: .init(auth: .init(storage: protected, flowType: .pkce)))
+        busy = true
+        Task { await restore(); busy = false }
+    }
+    private func restore() async {
+        do {
+            guard let client else { throw Failure.configuration }
+            let session = try await client.auth.session
+            try await establishOwner(session.user.id)
+        } catch { status = "Sign in to begin. Existing queued data stays protected until the same owner signs in." }
+    }
+    private func establishOwner(_ id: UUID) async throws {
+        guard let client else { throw Failure.configuration }
+        // Activation verifies the current confirmed, invited identity server-side.
+        try await client.rpc("activate_profile").execute()
+        state = nil
+        let saved = try protected.retrieve(key: stateKey)
+        if let saved {
+            let decoded = try JSONDecoder().decode(PairedState.self, from: saved)
+            if decoded.owner == id { state = decoded }
+            else { try protected.remove(key: stateKey); state = nil }
+        }
+        owner = id; signedIn = true; paired = state != nil
+        status = paired ? "Ready for foreground sync. Coverage is not yet verified." : "Signed in. Pair this phone explicitly before uploading."
+    }
+    func signIn() async { await operation {
+        guard let client = self.client else { throw Failure.configuration }
+        let session = try await client.auth.signInWithOAuth(provider: .google, redirectTo: URL(string: "performance-tracker://auth/callback")!)
+        try await self.establishOwner(session.user.id)
+    } }
+    func requestHealthAccess() async { await operation {
+        try await self.reader.requestReadAccess()
+        self.status = "Read access requested. Apple does not reveal denied reads. If you changed readable types, sign out and explicitly re-pair to rescan retained history."
+    } }
+    func inspectCoverage() async { await operation {
+        // Local-only inspection. No measurements, labels or query errors are logged or uploaded.
+        let cutoff = Date().addingTimeInterval(-90 * 86400)
+        for metric in HealthMetric.allCases {
+            do {
+                let page = try await self.reader.read(metric, anchor: nil, cutoff: cutoff)
+                self.coverage[metric.rawValue] = page.changes.isEmpty ? "No readable records observed; absence/denial cannot be distinguished." : "Readable records observed. Writers: " + page.sources.joined(separator: ", ") + ". History and upstream corrections still need verification."
+            } catch { self.coverage[metric.rawValue] = "Read unavailable. Unlock the phone and retry; no absence or deletion inferred." }
+        }
+        self.status = "Local coverage check complete. No upload performed."
+    } }
+    func pair() async { await operation {
+        guard let owner = self.owner, self.state == nil else { throw Failure.authentication }
+        let device = UUID()
+        let result: Envelope<Pairing> = try await self.send("pair", body: try JSONSerialization.data(withJSONObject: ["device_id": device.uuidString]))
+        guard result.schema_version == "apple-health.v1", result.data.device_id == device else { throw Failure.invalidResponse }
+        let journal = SyncJournal(owner: owner, device: device, generation: result.data.generation)
+        let state = PairedState(owner: owner, pairing: result.data, journal: journal)
+        try self.save(state); self.paired = true; self.status = "Phone paired. Sync now imports the fixed 90-day window and retains later history."
+    } }
+    func syncNow() async { await operation {
+        guard var current = self.state, let owner = self.owner, current.owner == owner else { throw Failure.authentication }
+        let cutoff = try self.cutoff(current.pairing.backfill_start_at)
+        var acknowledged = false; var unreadable = false
+        for metric in HealthMetric.allCases {
+            // Bounded foreground work. A later tap resumes safely; never claim full backfill.
+            for _ in 0..<20 {
+                var more = true
+                if current.journal.stream(metric).pending == nil {
+                    let page: HealthPage
+                    do { page = try await self.reader.read(metric, anchor: current.journal.stream(metric).anchor, cutoff: cutoff) }
+                    catch {
+                        unreadable = true
+                        self.coverage[metric.rawValue] = "Read unavailable; this stream has not advanced. Unlock/retry or review access."
+                        break
+                    }
+                    _ = try current.journal.enqueue(owner: owner, metric: metric, changes: page.changes, nextAnchor: page.anchor)
+                    more = page.mayHaveMore
+                    try self.save(current) // Durable outbox before networking.
+                }
+                guard let pending = current.journal.stream(metric).pending else { throw Failure.invalidResponse }
+                let result: Envelope<HealthAcknowledgment> = try await self.send("batch", body: JSONEncoder().encode(pending), deviceToken: current.pairing.device_token)
+                guard result.schema_version == "apple-health.v1" else { throw Failure.invalidResponse }
+                try current.journal.acknowledge(owner: owner, metric: metric, acknowledgment: result.data)
+                try self.save(current); self.lastAcknowledgment = Date(); acknowledged = true
+                if !more { break }
+            }
+        }
+        self.status = unreadable ? "Some streams are unreadable and were not advanced. Other acknowledged batches are saved; coverage remains partial." : acknowledged ? "Foreground pass acknowledged. Coverage remains partial; additional passes may be needed." : "No new acknowledgment. Retry sync when reads are available."
+    } }
+    func disconnect() async { await operation {
+        let _: Envelope<Bool> = try await self.send("disconnect", body: Data("{}".utf8))
+        try self.protected.remove(key: self.stateKey); self.state = nil; self.paired = false
+        self.coverage = [:]; self.lastAcknowledgment = nil
+        self.status = "Hub copy removed and phone authorization revoked. Original Apple Health/Huawei records are unchanged."
+    } }
+    func signOut() async { await operation {
+        // Sign-out clears local pending copies; explicit disconnect removes server copies.
+        try self.protected.remove(key: self.stateKey)
+        self.state = nil; self.owner = nil; self.signedIn = false; self.paired = false
+        self.coverage = [:]; self.lastAcknowledgment = nil
+        try await self.client?.auth.signOut(scope: .local)
+        self.status = "Signed out. Hub copies remain until an explicit disconnect/delete."
+    } }
+    private func operation(_ work: () async throws -> Void) async {
+        guard !busy else { return }; busy = true; defer { busy = false }
+        do { try await work() }
+        catch Failure.server(409) { status = "Checkpoint conflict. Sign out and explicitly re-pair to rescan; retained hub history stays. The pending batch has not advanced." }
+        catch Failure.server(403) { status = "Access denied or phone replaced. No checkpoint advanced; sign in and check enrollment/pairing." }
+        catch { status = "Operation could not complete. Unlock the phone, check sign-in/network and retry. Pending checkpoints remain unchanged." }
+    }
+    private func save(_ value: PairedState) throws {
+        guard value.owner == owner else { throw Failure.expiredIdentity }
+        try protected.store(key: stateKey, value: JSONEncoder().encode(value)); state = value
+    }
+    private func cutoff(_ raw: String) throws -> Date {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = f.date(from: raw) { return date }
+        f.formatOptions = [.withInternetDateTime]
+        guard let date = f.date(from: raw) else { throw Failure.invalidResponse }; return date
+    }
+    private func send<T: Decodable>(_ action: String, body: Data, deviceToken: String? = nil) async throws -> T {
+        guard let client, let baseURL, let publicKey, let owner else { throw Failure.configuration }
+        let session = try await client.auth.session
+        guard session.user.id == owner else { throw Failure.expiredIdentity }
+        var request = URLRequest(url: baseURL.appendingPathComponent("functions/v1/apple-health/" + action))
+        request.httpMethod = "POST"; request.httpBody = body; request.timeoutInterval = 30
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
+        request.setValue(publicKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let deviceToken { request.setValue(deviceToken, forHTTPHeaderField: "X-Health-Device-Token") }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil; configuration.httpCookieStorage = nil
+        let transport = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil); defer { transport.invalidateAndCancel() }
+        let (data, response) = try await transport.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw Failure.invalidResponse }
+        guard response.statusCode == 200 else { throw Failure.server(response.statusCode) }
+        guard data.count <= 262144 else { throw Failure.invalidResponse }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+// Never forward session/device credentials through HTTP redirects.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}

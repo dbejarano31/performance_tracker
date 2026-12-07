@@ -14,7 +14,7 @@ The browser test session validates the real local Google OAuth flow. It must run
 - Test identities:
   - invited: a maintainer-invited verified identity
   - non-invited: a separately controlled noninvited identity
-- The app includes an explicit Google sign-in control, callback handler, profile activation call, and authenticated/denied views. These product UI pieces are not implemented yet.
+- The app includes an explicit Google sign-in control, callback handler, profile activation call, and authenticated/denied views. These product UI pieces are implemented; actual provider setup and live smoke tests are still required.
 
 ## Automated browser baseline
 
@@ -24,7 +24,7 @@ npm run test:e2e
 
 Do not enable traces or screenshots when using live identities or health data.
 
-The Playwright suite owns `tests/e2e/` and starts Vite automatically. It currently verifies that Chromium can load the application shell. Browser traces are retained on the first retry and are ignored by Git.
+The Playwright suite owns `tests/e2e/` and starts Vite automatically. It now runs 14 checks across desktop and phone-sized Chromium against the built PWA, including identity changes, empty/error states, filters, details, offline reopening and static-only caches. Browser traces are disabled.
 
 ## Live OAuth acceptance cases
 

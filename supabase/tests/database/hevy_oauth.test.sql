@@ -1,0 +1,34 @@
+begin;
+create extension if not exists pgtap;
+select plan(14);
+insert into auth.users(id,aud,role,email,email_confirmed_at)
+values('44444444-4444-4444-4444-444444444444','authenticated','authenticated','oauth-fixture@example.test',now());
+insert into public.authorized_emails(email) values('oauth-fixture@example.test');
+insert into public.profiles(user_id) values('44444444-4444-4444-4444-444444444444');
+select ok(not has_schema_privilege('authenticated','private','usage'),'browser cannot use private schema');
+select ok(not has_function_privilege('authenticated','public.hevy_begin_oauth(uuid,text)','execute'),'browser cannot call privileged OAuth RPC');
+create temporary table binding as select * from public.hevy_begin_oauth('44444444-4444-4444-4444-444444444444',repeat('a',64));
+select is((select count(*) from binding),1::bigint,'enrolled owner can start one attempt');
+select is((select count(*) from public.hevy_consume_oauth(repeat('a',64))),1::bigint,'state accepted once');
+select is((select count(*) from public.hevy_consume_oauth(repeat('a',64))),0::bigint,'state replay rejected');
+select is(public.hevy_finish_oauth('44444444-4444-4444-4444-444444444444',(select connection_id from binding),(select generation from binding),'synthetic-subject','synthetic-ciphertext',now()+interval '1 hour'),true,'current generation stores encrypted envelope');
+select is((select count(*) from private.provider_credentials where user_id='44444444-4444-4444-4444-444444444444'),1::bigint,'private envelope exists');
+select * from public.hevy_begin_oauth('44444444-4444-4444-4444-444444444444',repeat('b',64));
+select is(public.hevy_finish_oauth('44444444-4444-4444-4444-444444444444',(select connection_id from binding),(select generation from binding),'synthetic-subject','synthetic-ciphertext',now()+interval '1 hour'),false,'late callback cannot overwrite newer generation');
+update private.hevy_oauth_attempts set expires_at=now()-interval '1 second';
+select is((select count(*) from public.hevy_consume_oauth(repeat('b',64))),0::bigint,'expired state rejected');
+select * from public.hevy_begin_oauth('44444444-4444-4444-4444-444444444444',repeat('c',64));
+select public.hevy_invalidate_connection('44444444-4444-4444-4444-444444444444',(select connection_id from binding));
+select is((select count(*) from public.hevy_consume_oauth(repeat('c',64))),0::bigint,'invalidation rejects late callback');
+select throws_ok($$select * from public.hevy_begin_oauth('44444444-4444-4444-4444-444444444444',repeat('d',64))$$,'55000','connection cleanup pending','new authorization cannot bypass pending cleanup');
+-- Simulate completed privileged cleanup before a fresh connection is allowed.
+update public.provider_connections set connection_status='disconnected' where user_id='44444444-4444-4444-4444-444444444444';
+select * from public.hevy_begin_oauth('44444444-4444-4444-4444-444444444444',repeat('d',64));
+update public.authorized_emails set active=false where email='oauth-fixture@example.test';
+select is((select count(*) from public.hevy_consume_oauth(repeat('d',64))),0::bigint,'revoked enrollment rejects callback');
+set local role authenticated;
+select throws_ok($$select * from private.provider_credentials$$,'42501',null,'browser cannot retrieve encrypted tokens');
+select throws_ok($$select * from public.hevy_begin_oauth('44444444-4444-4444-4444-444444444444',repeat('e',64))$$,'42501',null,'privileged OAuth function rejects browser execution');
+reset role;
+select * from finish();
+rollback;

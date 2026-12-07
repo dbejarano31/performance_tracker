@@ -1,0 +1,8 @@
+// Public client configuration only. No service/provider/device/machine secrets here.
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+SWIFT_VERSION = 5.0
+PRODUCT_BUNDLE_IDENTIFIER = com.performance-tracker.companion
+CODE_SIGN_STYLE = Automatic
+SUPABASE_URL =
+SUPABASE_ANON_KEY =
+#include? "Local.xcconfig"

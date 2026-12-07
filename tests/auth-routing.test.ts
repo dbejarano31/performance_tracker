@@ -17,3 +17,12 @@ describe('OAuth callback routing', () => {
     expect(safeNextPath('https://attacker.example')).toBe('/')
   })
 })
+
+describe('hostile callback paths', () => {
+  it.each(['//attacker.example', '/\\attacker.example', '/\n/attacker.example', '/auth/callback?code=secret'])('rejects %s', path => {
+    expect(safeNextPath(path)).toBe('/')
+  })
+  it('retains a bounded local query and fragment', () => {
+    expect(safeNextPath('/workouts?exercise=press#details')).toBe('/workouts?exercise=press#details')
+  })
+})
