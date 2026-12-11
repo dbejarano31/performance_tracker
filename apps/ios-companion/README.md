@@ -14,4 +14,4 @@ Run deterministic journal tests with:
 swift test --package-path apps/ios-companion --scratch-path .local/swift-health-build
 ```
 
-Full Xcode must be configured. A parser-only Swift check is not an iOS build, SDK type check or device demonstration. Background observers/delivery, full reconciliation, daily summaries/source settings and Hermes activation are pending later slices; this build exposes foreground sync and partial coverage only.
+Full Xcode must be configured. A parser-only Swift check is not an iOS build, SDK type check or device demonstration. Background observers/delivery, full reconciliation, persistent source settings and Hermes activation are pending later slices; this build exposes bounded foreground sync and partial coverage. The web cockpit shows source-specific daily recorded summaries. Use `npm run cockpit` for the private local stack; see the development guide for gate configuration.

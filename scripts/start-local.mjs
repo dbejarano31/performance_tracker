@@ -21,7 +21,13 @@ async function cleanup() { worker?.kill('SIGTERM'); if(temporary) await rm(tempo
 try {
   const secrets = await readSecrets(['GCP-OAUTH-CLIENT-ID','GCP-OAUTH-CLIENT-SECRET','HEVY-CLIENT-ID','HEVY-CLIENT-SECRET'])
   console.log('Google and Hevy vault credentials available; values withheld.')
-  const env = {...process.env,SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID:secrets['GCP-OAUTH-CLIENT-ID'],SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET:secrets['GCP-OAUTH-CLIENT-SECRET']}
+  const companionOrigin = process.env.COMPANION_ORIGIN
+  if (companionOrigin) {
+    const url = new URL(companionOrigin)
+    if (url.protocol !== 'https:' || !url.hostname.endsWith('.ts.net') || url.origin !== companionOrigin || url.port || url.username || url.password) throw new Error('COMPANION_ORIGIN must be an exact HTTPS tailnet origin')
+  }
+  const callback = (companionOrigin || 'http://127.0.0.1:54321') + '/auth/v1/callback'
+  const env = {...process.env,COMPANION_BROWSER_CALLBACK:(companionOrigin || 'http://127.0.0.1:5173')+'/auth/callback',SUPABASE_AUTH_EXTERNAL_GOOGLE_REDIRECT_URI:callback,SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID:secrets['GCP-OAUTH-CLIENT-ID'],SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET:secrets['GCP-OAUTH-CLIENT-SECRET']}
   // Restart this project's database-only test stack without deleting its backup.
   await run(['stop','--workdir',root],env)
   await run(['start','--workdir',root],env)
@@ -34,6 +40,8 @@ try {
   if(Buffer.from(key,'base64').length!==32) throw new Error('Invalid local provider encryption key')
   temporary = await mkdtemp(join(tmpdir(),'performance-tracker-functions-'))
   const settings = {
+    APPLE_HEALTH_PAIRING_ENABLED:process.env.APPLE_HEALTH_PAIRING_ENABLED==='true' ? 'true' : 'false',
+    APPLE_HEALTH_ENABLED:process.env.APPLE_HEALTH_ENABLED==='true' ? 'true' : 'false',
     HEVY_CLIENT_ID:secrets['HEVY-CLIENT-ID'],HEVY_CLIENT_SECRET:secrets['HEVY-CLIENT-SECRET'],
     PROVIDER_ENCRYPTION_KEY:key,APP_ORIGIN:'http://127.0.0.1:5173',
     HEVY_REDIRECT_URI:'http://127.0.0.1:54321/functions/v1/hevy-oauth-callback',
@@ -43,6 +51,7 @@ try {
   if(Object.values(settings).some(value=>/[\r\n]/.test(value))) throw new Error('Invalid multiline runtime configuration')
   const path = join(temporary,'runtime.env')
   await writeFile(path,Object.entries(settings).map(([name,value])=>`${name}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600})
+  console.log('Apple Health foreground sync is '+(settings.APPLE_HEALTH_ENABLED==='true'?'enabled.':'disabled.'))
   console.log('Local stack ready. Starting Hevy functions; live exchange is '+(settings.HEVY_LIVE_ENABLED==='true' ? 'enabled.' : 'disabled pending permitted-use evidence.'))
   worker = spawn('npx',['--yes','supabase@2.116.0','functions','serve','--workdir',root,'--env-file',path],{cwd:root,env,stdio:'ignore'})
   process.once('SIGINT',()=>{void cleanup().then(()=>process.exit(0))})

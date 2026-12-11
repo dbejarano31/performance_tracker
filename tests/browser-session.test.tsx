@@ -5,7 +5,7 @@ import { App } from '../apps/web/src/App'
 import { AccessDenied, SessionExpired, type Backend } from '../apps/web/src/lib/backend'
 import type { BrowserSnapshot } from '../packages/contracts/browser'
 
-afterEach(cleanup)
+afterEach(()=>{cleanup();vi.restoreAllMocks()})
 const snapshot: BrowserSnapshot = {
   profile: { user_id: 'test-owner', display_name: 'Synthetic owner', timezone: 'Europe/Brussels', preferred_unit_system: 'metric' },
   workouts: [], connections: [], truncated: false,
@@ -31,7 +31,7 @@ describe('browser session isolation', () => {
     await screen.findByText('Welcome back')
     await act(async () => { resolveOld(snapshot) })
     expect(screen.queryByText('Synthetic owner')).toBeNull()
-    expect(screen.queryByText('The bigger picture.')).toBeNull()
+    expect(screen.queryByText('Your cockpit')).toBeNull()
   })
   it('clears records on revoked access and distinguishes an expired session', async () => {
     const load = vi.fn<Backend['load']>().mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new AccessDenied()).mockRejectedValueOnce(new SessionExpired())
@@ -71,6 +71,33 @@ describe('browser session isolation', () => {
     expect(screen.getByText(note).textContent).toBe(note)
     expect(document.querySelector('img[src="x"]')).toBeNull()
     expect(document.querySelector('script')).toBeNull()
+  })
+
+  it('rechecks access in place without resetting the date, but clears revoked data',async()=>{
+    const interval=vi.spyOn(globalThis,'setInterval')
+    let complete!: (value:BrowserSnapshot)=>void
+    const pending=new Promise<BrowserSnapshot>(resolve=>{complete=resolve})
+    const load=vi.fn<Backend['load']>().mockResolvedValueOnce(snapshot).mockReturnValueOnce(pending).mockRejectedValueOnce(new AccessDenied())
+    const test=harness(load)
+    render(<App backend={test.backend}/>)
+    await screen.findByText('Synthetic owner')
+    fireEvent.click(screen.getByRole('link',{name:/^Health$/}))
+    const date=screen.getByLabelText('Health date') as HTMLInputElement
+    fireEvent.change(date,{target:{value:'2026-12-01'}})
+    const tick=interval.mock.calls.find(call=>call[1]===60000)![0] as ()=>void
+    act(tick)
+    await waitFor(()=>expect(load).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Health date')).toBe(date)
+    expect(date.value).toBe('2026-12-01')
+    expect(screen.queryByText('Opening your workspace…')).toBeNull()
+    await act(async()=>complete({...snapshot}))
+    expect(screen.getByLabelText('Health date')).toBe(date)
+    expect(date.value).toBe('2026-12-01')
+    Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'})
+    act(()=>document.dispatchEvent(new Event('visibilitychange')))
+    await screen.findByText('Access not granted')
+    expect(screen.queryByLabelText('Health date')).toBeNull()
+    expect(screen.queryByText('Synthetic owner')).toBeNull()
   })
 
 })

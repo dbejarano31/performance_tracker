@@ -29,16 +29,26 @@ describe('Apple Health upload contract',()=>{
  })
 })
 describe('native ingestion HTTP interface',()=>{
- const setup=(enabled=true)=>{
+ const setup=(enabled=true,pairingEnabled=false)=>{
   const rpc=vi.fn().mockResolvedValue({data:{generation:1},error:null})
   const authenticate=vi.fn().mockResolvedValue('server-derived-owner')
-  return {rpc,authenticate,handler:createAppleHealthHandler({db:{rpc},authenticate,enabled})}
+  return {rpc,authenticate,handler:createAppleHealthHandler({db:{rpc},authenticate,enabled,pairingEnabled})}
  }
  const request=(action:string,body:unknown,headers:Record<string,string>={})=>new Request('https://test/functions/v1/apple-health/'+action,{method:'POST',headers:{authorization:'Bearer synthetic-session','content-type':'application/json',...headers},body:JSON.stringify(body)})
  it('is closed by default and rejects missing identity before database access',async()=>{
   const s=setup(false);expect((await s.handler(request('pair',{device_id:id}))).status).toBe(503);expect(s.rpc).not.toHaveBeenCalled()
   const t=setup();t.authenticate.mockResolvedValue(null)
   expect((await t.handler(request('pair',{device_id:id}))).status).toBe(401);expect(t.rpc).not.toHaveBeenCalled()
+ })
+ it('permits pairing and revocation without enabling uploads',async()=>{
+  const s=setup(false,true)
+  expect((await s.handler(request('pair',{device_id:id}))).status).toBe(200)
+  expect((await s.handler(request('disconnect',{}))).status).toBe(200)
+  s.rpc.mockClear()
+  expect((await s.handler(request('batch',healthFixture(),{'x-health-device-token':'a'.repeat(64)}))).status).toBe(503)
+  expect(s.rpc).not.toHaveBeenCalled()
+  s.authenticate.mockResolvedValue(null)
+  expect((await s.handler(request('pair',{device_id:id}))).status).toBe(401)
  })
  it('returns a reveal-once random device secret, stores only its digest, and derives ownership',async()=>{
   const s=setup(),r=await s.handler(request('pair',{device_id:id})),body=await r.json()

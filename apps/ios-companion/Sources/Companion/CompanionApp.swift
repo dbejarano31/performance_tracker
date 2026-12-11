@@ -15,6 +15,7 @@ import HealthSyncCore
                             Button("Sign out") { Task { await model.signOut() } }
                         } else { Button("Sign in with Google") { Task { await model.signIn() } } }
                     }
+                    if let url = model.cockpitURL { Section("Your dashboard") { Link("Open Performance Tracker cockpit", destination: url) } }
                     Section("Apple Health — read only") {
                         Text("Sleep, steps, active energy and resting heart rate. No workouts or HealthKit writes.")
                         Button("Request Health access") { Task { await model.requestHealthAccess() } }
@@ -44,7 +45,7 @@ import HealthSyncCore
                 .confirmationDialog("Revoke this phone and delete imported Apple Health records from the hub?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                     Button("Disconnect and remove hub copy", role: .destructive) { Task { await model.disconnect() } }
                 }
-                .overlay { if model.busy { ProgressView().padding().background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12)) } }
+                .overlay { if model.busy { VStack(spacing: 12) { ProgressView(); Text(model.status).font(.footnote).multilineTextAlignment(.center) }.padding().frame(maxWidth: 300).background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12)) } }
             }
         }
     }

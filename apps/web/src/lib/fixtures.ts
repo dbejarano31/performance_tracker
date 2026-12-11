@@ -1,10 +1,12 @@
+import { localDay } from '../../../../packages/metrics/training'
 import type { BrowserSnapshot, Workout } from '../../../../packages/contracts/browser'
+import type { HealthSample } from '../../../../packages/contracts/health-browser'
 import { AccessDenied, type Backend, type FixtureState } from './backend'
 
 function snapshot(owner: 'one' | 'two', state: FixtureState): BrowserSnapshot {
   const now = new Date()
   const ago = (days: number, minutes = 0) => new Date(now.getTime() - days * 86400000 - minutes * 60000).toISOString()
-  const sessionTime = new Date(now); sessionTime.setUTCHours(12, 0, 0, 0)
+  const sessionTime = new Date(localDay(now.toISOString(), 'Europe/Brussels')+'T12:00:00Z')
   const sessionAgo = (days: number) => new Date(sessionTime.getTime() - days * 86400000).toISOString()
   const workouts: Workout[] = Array.from({ length: owner === 'one' ? 8 : 5 }, (_, i) => ({
     id: `demo-${owner}-workout-${i + 1}`, name: i % 2 ? 'Lower body' : owner === 'one' ? 'Upper body' : 'Full body',
@@ -23,6 +25,20 @@ function snapshot(owner: 'one' | 'two', state: FixtureState): BrowserSnapshot {
   }))
   return {
     profile: { user_id: `demo-${owner}`, display_name: owner === 'one' ? 'Alex' : 'Sam', timezone: 'Europe/Brussels', preferred_unit_system: 'metric' },
+    health: {
+      connections: state==='empty'?[]:[{id:`demo-${owner}-health`,connected:true,backfill_start_at:ago(90)}],
+      streams: (['sleep','steps','active_energy','resting_heart_rate'] as const).map(metric=>({connection_id:`demo-${owner}-health`,metric,last_acknowledged_at:ago(0,5),is_partial:true})),
+      truncated: [],
+      samples: state==='empty'?[]:Array.from({length:7},(_,i)=>(['sleep','steps','active_energy','resting_heart_rate'] as const).map(metric=>({
+        id:`demo-${owner}-${metric}-${i}`,connection_id:`demo-${owner}-health`,metric,source_id:`demo-${metric}-${i}`,
+        started_at:metric==='sleep'?new Date(Date.parse(sessionAgo(i+1))-13*3600000).toISOString():sessionAgo(i+1),
+        ended_at:metric==='sleep'?new Date(Date.parse(sessionAgo(i+1))-5*3600000).toISOString():new Date(Date.parse(sessionAgo(i+1))+3600000).toISOString(),
+        source_bundle_id:'test.synthetic-watch',source_name:'Synthetic watch',source_version:'1',
+        value:metric==='sleep'?null:metric==='steps'?3200+i*100:metric==='active_energy'?210+i*10:55+i,
+        unit:metric==='sleep'?null:metric==='steps'?'count':metric==='active_energy'?'kcal':'bpm',category:metric==='sleep'?'asleep_core':null,
+        mapping_version:'apple-health.v1',imported_at:ago(0,5),
+      } as HealthSample))).flat(),
+    },
     workouts: state === 'empty' ? [] : workouts,
     connections: [{
       id: `demo-${owner}-hevy`, provider: 'hevy', connection_status: state === 'reconnect' ? 'needs_reconnect' : 'connected',

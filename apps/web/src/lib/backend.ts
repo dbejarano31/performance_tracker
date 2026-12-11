@@ -1,6 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../../packages/contracts/database.generated'
 import type { BrowserSnapshot } from '../../../../packages/contracts/browser'
+import { healthMetrics } from '../../../../packages/contracts/apple-health'
+import { healthDateBounds } from '../../../../packages/metrics/health'
+import type { HealthDayLoader } from '../../../../packages/contracts/health-browser'
+import type { HealthSnapshot } from '../../../../packages/contracts/health-browser'
 import { buildAuthCallbackUrl, safeNextPath } from './auth-routing'
 
 export type FixtureState = 'ready' | 'empty' | 'partial' | 'stale' | 'reconnect' | 'denied' | 'error'
@@ -12,6 +16,7 @@ export type Backend = {
   signIn(provider: 'google' | 'azure'): Promise<void>;
   signOut(): Promise<void>;
   connectHevy?: (signal: AbortSignal) => Promise<void>;
+  loadHealthDay?: HealthDayLoader;
   importHevy?: (signal: AbortSignal) => Promise<string>;
   preview?: (owner: 'one' | 'two', state: FixtureState) => void;
 }
@@ -30,7 +35,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     const local=location.hostname==='127.0.0.1' && new URL(url).origin==='http://127.0.0.1:54321'
     return local ? `/functions/v1/${name}` : `${url.replace(/\/$/,'')}/functions/v1/${name}`
   }
-  return {
+  const backend: Backend = {
     mode: 'supabase',
     subscribe(listener) {
       let previous: string | null | undefined
@@ -67,18 +72,60 @@ export function createSupabaseBackend(url: string, key: string): Backend {
         throw new Error('Enrollment unavailable')
       }
       if (!profile || profile.user_id !== identity.user.id) throw new AccessDenied()
-      const [workouts, connections] = await Promise.all([
+      const [workouts, connections, healthConnections, healthStreams, ...healthPages] = await Promise.all([
         client.from('workouts').select('id,name,started_at,ended_at,duration_seconds,notes,workout_exercises(id,catalog_id,exercise_catalog(provider_type,load_semantics),source_position,name,workout_sets(source_position,source_type,repetitions,external_load_kg,source_load_kg,load_semantics))')
           .order('started_at', { ascending: false }).limit(501).abortSignal(signal),
         client.from('provider_connections').select('id,provider,connection_status,backfill_start_at,backfill_complete,is_partial,last_attempt_at,last_successful_sync_at,last_successful_reconciliation_at,last_error_code,backfill_next_page,backfill_scan_complete')
           .abortSignal(signal),
+        client.from('apple_health_connections').select('id,connected,backfill_start_at').abortSignal(signal),
+        client.from('apple_health_streams').select('connection_id,metric,last_acknowledged_at,is_partial').abortSignal(signal),
+        ...healthMetrics.map(metric=>client.from('apple_health_samples')
+          .select('id,connection_id,metric,source_id,started_at,ended_at,source_bundle_id,source_name,source_version,value,unit,category,mapping_version,imported_at',{count:'exact'})
+          .eq('metric',metric).order('started_at',{ascending:false}).order('id',{ascending:false}).limit(1000).abortSignal(signal)),
       ])
+      if (healthConnections.error || healthStreams.error || healthPages.some(page=>page.error)) throw new Error('Health data unavailable')
+      const health: HealthSnapshot = {
+        connections: healthConnections.data ?? [], streams: (healthStreams.data ?? []) as HealthSnapshot['streams'],
+        samples: healthPages.flatMap(page=>page.data ?? []) as HealthSnapshot['samples'],
+        truncated: healthMetrics.filter((_,index)=>healthPages[index].count === null ? (healthPages[index].data?.length ?? 0) === 1000 : healthPages[index].count! > (healthPages[index].data?.length ?? 0)),
+      }
       if (workouts.error || connections.error) throw new Error('Data unavailable')
       // Enrollment may have been revoked during the queries. Do not retain earlier results.
       const { data: stillInvited, error } = await client.rpc('is_invited').abortSignal(signal)
       if (error) throw new Error('Enrollment unavailable')
       if (!stillInvited) throw new AccessDenied()
-      return { profile, workouts: (workouts.data ?? []).slice(0, 500), connections: connections.data ?? [], truncated: (workouts.data?.length ?? 0) > 500 }
+      return { profile, health, workouts: (workouts.data ?? []).slice(0, 500), connections: connections.data ?? [], truncated: (workouts.data?.length ?? 0) > 500 }
+    },
+    async loadHealthDay(day, timezone, signal) {
+      const bounds=healthDateBounds(day,timezone)
+      const samples: HealthSnapshot['samples']=[],truncated: HealthSnapshot['truncated']=[]
+      const readMetric=async(metric: typeof healthMetrics[number], lower: string, awakeOnly=false)=>{
+        let count=0
+        for(let page=0;page<10;page++) {
+          let query=client.from('apple_health_samples')
+            .select('id,connection_id,metric,source_id,started_at,ended_at,source_bundle_id,source_name,source_version,value,unit,category,mapping_version,imported_at',{count:'exact'})
+            .eq('metric',metric).lt('started_at',bounds.end).gte('ended_at',lower)
+          if(awakeOnly)query=query.eq('category','awake')
+          const result=await query.order('started_at',{ascending:false}).order('id',{ascending:false}).range(page*1000,(page+1)*1000-1).abortSignal(signal)
+          if(result.error)throw new Error('Health data unavailable')
+          samples.push(...(result.data ?? []) as HealthSnapshot['samples']);count+=result.data?.length ?? 0
+          if((result.data?.length ?? 0)<1000 || (result.count!==null && count>=result.count))return
+        }
+        truncated.push(metric)
+      }
+      await Promise.all(healthMetrics.map(async metric=>{
+        await readMetric(metric,bounds.start)
+        if(metric==='sleep') {
+          // A night is assigned to its wake date. Awake intervals before midnight
+          // must also be fetched when they overlap the selected night's sleep.
+          const nights=samples.filter(s=>s.metric==='sleep'&&s.category?.startsWith('asleep_')&&Date.parse(s.ended_at)>=Date.parse(bounds.start)&&Date.parse(s.ended_at)<Date.parse(bounds.end))
+          const earliest=nights.map(s=>s.started_at).sort()[0]
+          if(earliest && Date.parse(earliest)<Date.parse(bounds.start))await readMetric('sleep',earliest,true)
+        }
+      }))
+      const {data:invited,error}=await client.rpc('is_invited').abortSignal(signal)
+      if(error||!invited)throw new AccessDenied()
+      return {samples:[...new Map(samples.map(sample=>[sample.id,sample])).values()],truncated:[...new Set(truncated)]}
     },
     async signIn(provider) {
       const next = safeNextPath(location.pathname + location.search)
@@ -123,4 +170,9 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       if (error) throw new Error('Sign-out could not complete. Please retry.')
     },
   }
+  // Hevy's existing cookie callback is validated only for the loopback dashboard.
+  if(new URL(url).hostname.endsWith('.ts.net')) {
+    backend.connectHevy=undefined;backend.importHevy=undefined
+  }
+  return backend
 }

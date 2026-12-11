@@ -4,14 +4,14 @@ interface Database {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }>
 }
 export function createAppleHealthHandler(options: {
-  db: Database; authenticate(token: string): Promise<string | null>; enabled: boolean
+  db: Database; authenticate(token: string): Promise<string | null>; enabled: boolean; pairingEnabled?: boolean
 }) {
   const json = (status: number, data: unknown) => new Response(JSON.stringify(data), {status, headers: {'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
   const digest = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), b=>b.toString(16).padStart(2,'0')).join('')
   return async (request: Request): Promise<Response> => {
     // Native-only endpoint. No browser CORS, cookies, machine-agent token or anonymous fallback.
-    if (!options.enabled) return json(503,{error:'apple_health_not_enabled'})
     const action = new URL(request.url).pathname.split('/').pop()
+    if (!options.enabled && !(options.pairingEnabled && (action === 'pair' || action === 'disconnect'))) return json(503,{error:'apple_health_not_enabled'})
     if (request.method !== 'POST' || !['pair','batch','disconnect'].includes(action ?? '')) return json(404,{error:'not_found'})
     const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
     if (!token) return json(401,{error:'authentication_required'})

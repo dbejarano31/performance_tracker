@@ -13,6 +13,7 @@ import HealthSyncCore
     private let protected = ProtectedStore()
     private let reader = HealthReader()
     private var client: SupabaseClient?
+    var cockpitURL: URL? { baseURL }
     private var baseURL: URL?
     private var publicKey: String?
     private var owner: UUID?
@@ -90,9 +91,11 @@ import HealthSyncCore
         guard var current = self.state, let owner = self.owner, current.owner == owner else { throw Failure.authentication }
         let cutoff = try self.cutoff(current.pairing.backfill_start_at)
         var acknowledged = false; var unreadable = false
+        let deadline = Date().addingTimeInterval(120)
         for metric in HealthMetric.allCases {
             // Bounded foreground work. A later tap resumes safely; never claim full backfill.
-            for _ in 0..<20 {
+            for _ in 0..<200 {
+                if Date() >= deadline { break }
                 var more = true
                 if current.journal.stream(metric).pending == nil {
                     let page: HealthPage
@@ -111,10 +114,11 @@ import HealthSyncCore
                 guard result.schema_version == "apple-health.v1" else { throw Failure.invalidResponse }
                 try current.journal.acknowledge(owner: owner, metric: metric, acknowledgment: result.data)
                 try self.save(current); self.lastAcknowledgment = Date(); acknowledged = true
+                self.status = "Syncing \(metric.rawValue.replacingOccurrences(of: "_", with: " "))… acknowledged page \(current.journal.stream(metric).sequence)."
                 if !more { break }
             }
         }
-        self.status = unreadable ? "Some streams are unreadable and were not advanced. Other acknowledged batches are saved; coverage remains partial." : acknowledged ? "Foreground pass acknowledged. Coverage remains partial; additional passes may be needed." : "No new acknowledgment. Retry sync when reads are available."
+        self.status = unreadable ? "Some streams are unreadable and were not advanced. Other acknowledged batches are saved; coverage remains partial." : acknowledged ? "Foreground pass saved to your cockpit. Coverage remains partial; tap Sync now again to continue a large history. Reload the cockpit to view your readings." : "No new acknowledgment. Retry sync when reads are available."
     } }
     func disconnect() async { await operation {
         let _: Envelope<Bool> = try await self.send("disconnect", body: Data("{}".utf8))
@@ -133,6 +137,12 @@ import HealthSyncCore
     private func operation(_ work: () async throws -> Void) async {
         guard !busy else { return }; busy = true; defer { busy = false }
         do { try await work() }
+        catch Failure.configuration { status = "Backend configuration is missing or invalid. Configure a trusted HTTPS backend and public key in Local.xcconfig, then rebuild this app. Local Health reads do not need sign-in." }
+        catch Failure.server(404) { status = "This backend route is unavailable. Check that the private cockpit proxy is running the current version. Queued batches stay saved." }
+        catch Failure.server(503) { status = "Health sync is disabled or temporarily unavailable on the backend. Retry after the local service is ready; queued batches stay saved." }
+        catch Failure.server(401) { status = "Your sign-in or device authorization has expired. Sign in again; pair again if this phone was replaced." }
+        catch Failure.server(400) { status = "The server rejected the batch format. No checkpoint advanced. Update the companion before retrying." }
+        catch let error as URLError { status = error.code == .notConnectedToInternet || error.code == .cannotConnectToHost || error.code == .timedOut || error.code == .cannotFindHost ? "Cannot reach your private hub. Connect Tailscale on the iPhone and Mac, keep the Mac awake, then retry. Queued batches stay saved." : "The secure connection failed. Check the backend HTTPS configuration and retry. Queued batches stay saved." }
         catch Failure.server(409) { status = "Checkpoint conflict. Sign out and explicitly re-pair to rescan; retained hub history stays. The pending batch has not advanced." }
         catch Failure.server(403) { status = "Access denied or phone replaced. No checkpoint advanced; sign in and check enrollment/pairing." }
         catch { status = "Operation could not complete. Unlock the phone, check sign-in/network and retry. Pending checkpoints remain unchanged." }

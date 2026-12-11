@@ -10,6 +10,144 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      apple_health_connections: {
+        Row: {
+          backfill_start_at: string
+          connected: boolean
+          connected_at: string
+          device_id: string
+          generation: number
+          id: string
+          user_id: string
+        }
+        Insert: {
+          backfill_start_at?: string
+          connected?: boolean
+          connected_at?: string
+          device_id: string
+          generation?: number
+          id?: string
+          user_id: string
+        }
+        Update: {
+          backfill_start_at?: string
+          connected?: boolean
+          connected_at?: string
+          device_id?: string
+          generation?: number
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "apple_health_connections_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      apple_health_samples: {
+        Row: {
+          category: string | null
+          connection_id: string
+          ended_at: string
+          id: string
+          imported_at: string
+          mapping_version: string
+          metric: string
+          source_bundle_id: string
+          source_id: string
+          source_name: string
+          source_version: string
+          started_at: string
+          unit: string | null
+          user_id: string
+          value: number | null
+        }
+        Insert: {
+          category?: string | null
+          connection_id: string
+          ended_at: string
+          id?: string
+          imported_at?: string
+          mapping_version?: string
+          metric: string
+          source_bundle_id: string
+          source_id: string
+          source_name: string
+          source_version: string
+          started_at: string
+          unit?: string | null
+          user_id: string
+          value?: number | null
+        }
+        Update: {
+          category?: string | null
+          connection_id?: string
+          ended_at?: string
+          id?: string
+          imported_at?: string
+          mapping_version?: string
+          metric?: string
+          source_bundle_id?: string
+          source_id?: string
+          source_name?: string
+          source_version?: string
+          started_at?: string
+          unit?: string | null
+          user_id?: string
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "apple_health_samples_user_id_connection_id_metric_fkey"
+            columns: ["user_id", "connection_id", "metric"]
+            isOneToOne: false
+            referencedRelation: "apple_health_streams"
+            referencedColumns: ["user_id", "connection_id", "metric"]
+          },
+        ]
+      }
+      apple_health_streams: {
+        Row: {
+          checkpoint: string | null
+          connection_id: string
+          is_partial: boolean
+          last_acknowledged_at: string | null
+          metric: string
+          sequence: number
+          user_id: string
+        }
+        Insert: {
+          checkpoint?: string | null
+          connection_id: string
+          is_partial?: boolean
+          last_acknowledged_at?: string | null
+          metric: string
+          sequence?: number
+          user_id: string
+        }
+        Update: {
+          checkpoint?: string | null
+          connection_id?: string
+          is_partial?: boolean
+          last_acknowledged_at?: string | null
+          metric?: string
+          sequence?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "apple_health_streams_user_id_connection_id_fkey"
+            columns: ["user_id", "connection_id"]
+            isOneToOne: false
+            referencedRelation: "apple_health_connections"
+            referencedColumns: ["user_id", "id"]
+          },
+        ]
+      }
       authorized_emails: {
         Row: {
           active: boolean
@@ -351,6 +489,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      apple_health_commit: {
+        Args: { p_batch: Json; p_digest: string; p_user: string }
+        Returns: Json
+      }
+      apple_health_disconnect: { Args: { p_user: string }; Returns: boolean }
+      apple_health_pair: {
+        Args: { p_device: string; p_digest: string; p_user: string }
+        Returns: Json
       }
       hevy_begin_oauth: {
         Args: { p_digest: string; p_user: string }

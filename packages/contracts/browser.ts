@@ -17,6 +17,7 @@ export type Connection = {
   last_error_code: string | null; backfill_next_page?: number; backfill_scan_complete?: boolean;
 }
 export type BrowserSnapshot = {
+  health?: import('./health-browser').HealthSnapshot;
   profile: { user_id: string; display_name: string | null; timezone: string; preferred_unit_system: string };
   workouts: Workout[]; connections: Connection[]; truncated: boolean;
 }

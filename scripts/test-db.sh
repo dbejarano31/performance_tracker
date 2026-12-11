@@ -14,12 +14,16 @@ done
 # need live OAuth credentials, and migrations remain the sole schema source.
 EXCLUDED_SERVICES="gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
 
+COMPANION_BROWSER_CALLBACK="http://127.0.0.1:5173/auth/callback" \
+SUPABASE_AUTH_EXTERNAL_GOOGLE_REDIRECT_URI="http://127.0.0.1:54321/auth/v1/callback" \
 SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID="test-client-id" \
 SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET="test-client-secret" \
   npx --yes supabase@2.116.0 start \
     --workdir "$ROOT_DIR" \
     --exclude "$EXCLUDED_SERVICES"
 
+COMPANION_BROWSER_CALLBACK="http://127.0.0.1:5173/auth/callback" \
+SUPABASE_AUTH_EXTERNAL_GOOGLE_REDIRECT_URI="http://127.0.0.1:54321/auth/v1/callback" \
 SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID="test-client-id" \
 SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET="test-client-secret" \
   npx --yes supabase@2.116.0 migration up --local --workdir "$ROOT_DIR"
