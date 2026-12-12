@@ -1,9 +1,11 @@
-import { HealthPanel } from './HealthPanel'
+import { HealthPanel, type HealthSources } from './HealthPanel'
 import type { HealthDayLoader, HealthSnapshot } from '../../../packages/contracts/health-browser'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Workout } from '../../../packages/contracts/browser'
-import { trainingSummary, type MetricOptions } from '../../../packages/metrics/training'
+import { dateBuckets, trainingSummary, type MetricOptions } from '../../../packages/metrics/training'
 import { formatDuration, formatVolume, FrequencyByDate, WorkoutTrend } from './TrainingMetrics'
+
+import { MetricTrend } from './MetricTrend'
 
 // Only display preferences live here. Never persist records, account IDs or filters.
 function readPreference(key: string): unknown {
@@ -28,12 +30,10 @@ const widgets = [
   { id: 'sessions', label: 'Recorded workouts', kind: 'stat' },
   { id: 'volume', label: 'External-load volume', kind: 'stat' },
   { id: 'time', label: 'Workout time', kind: 'stat' },
-  { id: 'sets', label: 'Eligible loaded sets', kind: 'stat' },
+  { id: 'health', label: 'Apple Health readings', kind: 'panel' },
   { id: 'trend', label: 'Session trends', kind: 'panel' },
-  { id: 'frequency', label: 'Workout frequency', kind: 'panel' },
   { id: 'recent', label: 'Recent sessions', kind: 'panel' },
   { id: 'records', label: 'Exercise records', kind: 'panel' },
-  { id: 'health', label: 'Apple Health readings', kind: 'panel' },
 ] as const
 const defaults = widgets.map(w => w.id)
 type WidgetId = typeof defaults[number]
@@ -44,13 +44,18 @@ function loadLayout(): Layout {
   const order = Array.isArray(saved?.order) ? [...new Set(saved.order.filter(valid))] : []
   return { order: [...order, ...defaults.filter(id => !order.includes(id))], hidden: Array.isArray(saved?.hidden) ? saved.hidden.filter(valid) : [] }
 }
-export function Cockpit({ workouts, options, incomplete, timezone, start, end, selectDates, selectWorkout, recent, records, health, loadHealthDay }: {
-  health?: HealthSnapshot; loadHealthDay?: HealthDayLoader; workouts: Workout[]; options: MetricOptions; incomplete: boolean; timezone: string; start: string; end: string;
+export function Cockpit({ todayWorkouts, sources, configureSources, workouts, options, incomplete, timezone, start, end, selectDates, selectWorkout, recent, records, health, loadHealthDay }: {
+  todayWorkouts: Workout[]; sources: HealthSources; configureSources: () => void; health?: HealthSnapshot; loadHealthDay?: HealthDayLoader; workouts: Workout[]; options: MetricOptions; incomplete: boolean; timezone: string; start: string; end: string;
   selectDates: (from: string, to: string) => void; selectWorkout: (id: string) => void; recent: ReactNode; records: ReactNode;
 }) {
   const [layout, setLayout] = useState(loadLayout)
   const [editing, setEditing] = useState(false)
-  const metrics = trainingSummary(workouts, options)
+  const metrics = trainingSummary(todayWorkouts, options)
+  const buckets = dateBuckets(workouts, start, end, timezone, 'day', options)
+  const trends = {
+    volume: { points: buckets.map(b => ({ day: b.date, value: b.volumeKgReps })), format: formatVolume },
+    time: { points: buckets.map(b => ({ day: b.date, value: b.durationSeconds })), format: formatDuration },
+  }
   const update = (next: Layout) => { setLayout(next); savePreference('pt-cockpit-v1', next) }
   const neighbor = (id: WidgetId, direction: number) => {
     const kind = widgets.find(w => w.id === id)!.kind
@@ -65,22 +70,24 @@ export function Cockpit({ workouts, options, incomplete, timezone, start, end, s
   }
   const visible = (kind: 'stat' | 'panel') => layout.order.filter(id => !layout.hidden.includes(id) && widgets.find(w => w.id === id)?.kind === kind)
   const statValues = {
-    sessions: [String(metrics.workoutCount), incomplete ? 'Visible records · partial coverage' : 'In the selected interval', '↗'],
     volume: [formatVolume(metrics.volumeKgReps), `${metrics.excludedSets} excluded sets · ${options.includeWarmups ? 'warmups included' : 'working sets'}`, '⌁'],
     time: [formatDuration(metrics.durationSeconds), `${metrics.knownDurations} timed · ${metrics.missingDurations} unavailable`, '◷'],
-    sets: [String(metrics.eligibleSets), 'Sets eligible for external-load volume', '≋'],
   }
   const panels: Partial<Record<WidgetId, ReactNode>> = {
     trend: <WorkoutTrend workouts={workouts} timezone={timezone} options={options} select={selectWorkout}/>,
-    frequency: <FrequencyByDate workouts={workouts} start={start} end={end} timezone={timezone} incomplete={incomplete} options={options} select={selectDates}/>,
     recent, records,
-    health: <HealthPanel loadDay={loadHealthDay} health={health} timezone={timezone}/>
   }
+  const trainingCards = visible('stat').map(id => {
+    if (id === 'sessions') return <div className="calendar-kpi" key={id}><FrequencyByDate workouts={workouts} start={start} end={end} timezone={timezone} incomplete={incomplete} options={options} select={selectDates}/></div>
+    const [value, caption, icon] = statValues[id as keyof typeof statValues]
+    const trend = trends[id as keyof typeof trends]
+    return <section className={`stat stat-${id} training-totals`} key={id}><div className="stat-title"><span>{widgets.find(w => w.id === id)!.label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div><span className="kpi-day">TODAY</span><strong>{value}</strong><p className="kpi-context">{caption}</p><MetricTrend points={trend.points} label={`${widgets.find(w => w.id === id)!.label} daily trend`} format={trend.format}/><div className="trend-footer"><span>{start}</span><span>{end} (excl.)</span></div><p className="metric-provenance">Hevy · imported records</p><p className="health-quality">{incomplete ? 'Partial coverage' : 'Recorded history'} · Today in progress</p></section>
+  })
   return <>
     <div className="cockpit-toolbar"><span className="cockpit-caption"><span className="live-dot"/> YOUR PERSONAL INSTRUMENT PANEL</span><button className="secondary" aria-expanded={editing} aria-controls="cockpit-customizer" onClick={() => setEditing(!editing)}>⚙ Customize cockpit</button></div>
     {editing && <section className="panel customizer" id="cockpit-customizer" aria-label="Customize cockpit"><div className="panel-heading"><div><h2>Make room for what matters</h2><p>Choose your metrics and panel order. Saved in this browser.</p></div><button className="text-button" onClick={() => update({ order: [...defaults], hidden: [] })}>Reset layout</button></div><div className="widget-options">{layout.order.map(id => <div className="widget-option" key={id}><label><input type="checkbox" checked={!layout.hidden.includes(id)} onChange={() => update({ ...layout, hidden: layout.hidden.includes(id) ? layout.hidden.filter(item => item !== id) : [...layout.hidden, id] })}/>{widgets.find(w => w.id === id)!.label}</label><div><button className="text-button" disabled={!neighbor(id, -1)} aria-label={`Move ${widgets.find(w => w.id === id)!.label} earlier`} onClick={() => move(id, -1)}>↑</button><button className="text-button" disabled={!neighbor(id, 1)} aria-label={`Move ${widgets.find(w => w.id === id)!.label} later`} onClick={() => move(id, 1)}>↓</button></div></div>)}</div><button className="primary" onClick={() => setEditing(false)}>Done</button></section>}
-    <div className="cockpit-stats training-totals">{visible('stat').map(id => { const [value, caption, icon] = statValues[id as keyof typeof statValues]; return <section className={`stat stat-${id}`} key={id}><div className="stat-title"><span>{widgets.find(w => w.id === id)!.label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div><strong>{value}</strong><p>{caption}</p><div className="stat-rule" aria-hidden="true"/></section> })}</div>
-    <div className="cockpit-panels">{visible('panel').map(id => <div className={`cockpit-widget widget-${id}`} key={id}>{panels[id]}</div>)}</div>
+    {!layout.hidden.includes('health') ? <HealthPanel sources={sources} configure={configureSources} start={start} end={end} loadDay={loadHealthDay} health={health} timezone={timezone}>{trainingCards}</HealthPanel> : <div className="health-cards unified-kpis">{trainingCards}</div>}
+    <div className="cockpit-panels">{visible('panel').filter(id => id !== 'health').map(id => <div className={`cockpit-widget widget-${id}`} key={id}>{panels[id]}</div>)}</div>
     {layout.hidden.length === defaults.length && <section className="panel empty"><h2>A clear deck.</h2><p>Choose Customize cockpit to add your metrics and panels.</p></section>}
   </>
 }

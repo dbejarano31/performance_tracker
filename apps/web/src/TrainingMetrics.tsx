@@ -27,7 +27,7 @@ export function FrequencyByDate({ workouts, timezone, start, end, incomplete, op
   const max = Math.max(1, ...buckets.map(b => b.workoutCount))
   const offset = buckets[0] ? (new Date(buckets[0].date + 'T12:00:00Z').getUTCDay()+6)%7 : 0
   return <section className="panel frequency-panel">
-    <div className="panel-heading"><div><h2>Workout frequency by date</h2><p>Session start dates · {timezone}</p></div><div className="segmented compact"><button aria-pressed={granularity==='day'} onClick={()=>setGranularity('day')}>Daily</button><button aria-pressed={granularity==='week'} onClick={()=>setGranularity('week')}>Weekly</button></div></div>
+    <div className="panel-heading"><div><h2>Recorded workouts</h2><p>Session start dates · {timezone}</p></div><div className="segmented compact"><button aria-pressed={granularity==='day'} onClick={()=>setGranularity('day')}>Daily</button><button aria-pressed={granularity==='week'} onClick={()=>setGranularity('week')}>Weekly</button></div></div>
     {!buckets.length ? <p className="muted">Choose a valid interval of up to one year.</p> : granularity === 'day' ? <div className="calendar-scroll"><div className="workout-calendar">
       {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><span className="weekday" key={day}>{day}</span>)}
       {Array.from({length:offset},(_,i)=><span key={`padding-${i}`}/>)}

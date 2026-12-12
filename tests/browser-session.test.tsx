@@ -82,21 +82,22 @@ describe('browser session isolation', () => {
     render(<App backend={test.backend}/>)
     await screen.findByText('Synthetic owner')
     fireEvent.click(screen.getByRole('link',{name:/^Health$/}))
-    const date=screen.getByLabelText('Health date') as HTMLInputElement
+    fireEvent.click(screen.getByRole('button', {name:'Custom'}))
+    const date=screen.getByLabelText('Start date (inclusive)') as HTMLInputElement
     fireEvent.change(date,{target:{value:'2026-12-01'}})
     const tick=interval.mock.calls.find(call=>call[1]===60000)![0] as ()=>void
     act(tick)
     await waitFor(()=>expect(load).toHaveBeenCalledTimes(2))
-    expect(screen.getByLabelText('Health date')).toBe(date)
+    expect(screen.getByLabelText('Start date (inclusive)')).toBe(date)
     expect(date.value).toBe('2026-12-01')
     expect(screen.queryByText('Opening your workspace…')).toBeNull()
     await act(async()=>complete({...snapshot}))
-    expect(screen.getByLabelText('Health date')).toBe(date)
+    expect(screen.getByLabelText('Start date (inclusive)')).toBe(date)
     expect(date.value).toBe('2026-12-01')
     Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'})
     act(()=>document.dispatchEvent(new Event('visibilitychange')))
     await screen.findByText('Access not granted')
-    expect(screen.queryByLabelText('Health date')).toBeNull()
+    expect(screen.queryByLabelText('Start date (inclusive)')).toBeNull()
     expect(screen.queryByText('Synthetic owner')).toBeNull()
   })
 

@@ -161,3 +161,17 @@ Validation: `npm test`, `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`, native jou
 ### Refresh and coverage display
 
 Periodic/focus access rechecks refresh the same owner's cockpit in place, preserving filters, health date and source choices. Auth identity changes, offline transitions and failed/revoked access still clear records. Per-date health reads refresh when the snapshot changes; same-date readings stay visible during the check and are cleared if it fails. Cards distinguish an acknowledged sync from verified coverage, show the latest imported date and offer a date shortcut. Multiple observed writers require an explicit source selection rather than combining their records. These controls do not infer missing upstream data.
+
+### Daily KPI and trend cockpit (T2/T6)
+
+The cockpit's training and Health KPIs show **today in the profile timezone**, independently of the selected trend interval. The 7/28/90-day or custom range controls daily charts; values are printed below each chart without a tooltip or record click. The value strip scrolls to the latest dates, while the chart shows the entire period. Missing health dates and unsupported volume/duration remain unavailable; an empty training day is unknown when coverage is incomplete. Charts describe imported records, not a readiness score or a period-over-period improvement claim.
+
+Health uses the existing paginated daily reader with at most four concurrent date requests, a maximum one-year range, cancellation on range/session changes, and no persistent health cache. Failed or truncated dates remain gaps. Today stays a daily snapshot even when a historical trend interval is selected.
+
+Choose writers in **Connections & settings → Health data sources**. The same in-memory choices apply to Overview and Health, survive navigation and same-owner refresh, and clear with the owner's dashboard on sign-out/identity change. A sole observed writer is automatic; multiple writers require a choice. Recent-sample source discovery remains bounded. These display changes do not change provider gates, import coverage, or the initial 90-day backfill.
+
+The overview uses one shared grid, mixing training and Health cards with the same visual treatment. Recorded workouts uses the calendar rather than a count/trend card; its dates still open workout history. Eligible loaded sets is no longer a cockpit widget. Older saved layouts discard retired widget IDs safely; use Reset layout to restore the current defaults. There is only one workout calendar.
+
+### Oura scaffold
+
+Connections & settings lists Oura with a disabled setup-pending button. This slice performs no provider request, secret lookup or database change. Pure request plans and provisional provider projections are covered with invented fixtures; see [Oura integration](oura-integration.md) for credentials, ownership, schema and provider gates required before connecting a real account. No Oura numbers appear in the cockpit until that live path is implemented and validated.

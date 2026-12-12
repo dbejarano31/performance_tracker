@@ -1,52 +1,83 @@
-import { useEffect, useState } from 'react'
+import { Children, Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { HealthDay, HealthDayLoader, HealthSnapshot } from '../../../packages/contracts/health-browser'
 import { healthMetrics, type HealthMetric } from '../../../packages/contracts/apple-health'
 import { healthDailySummary, healthLabels } from '../../../packages/metrics/health'
-import { localDay, shiftDay } from '../../../packages/metrics/training'
+import { dateBuckets, localDay, shiftDay } from '../../../packages/metrics/training'
 import { formatDuration } from './TrainingMetrics'
+import { MetricTrend } from './MetricTrend'
 
-export function HealthPanel({ health, timezone, loadDay }: { health?: HealthSnapshot; timezone: string; loadDay?: HealthDayLoader }) {
-  const today=localDay(new Date().toISOString(),timezone)
-  const [day,setDay]=useState(shiftDay(today,-1))
-  const [sources,setSources]=useState<Partial<Record<HealthMetric,string>>>({})
-  const [visible,setVisible]=useState<HealthMetric[]>([...healthMetrics])
-  const [loaded,setLoaded]=useState<{day:string;data:HealthDay}|null>(null)
-  const [failure,setFailure]=useState(false)
-  useEffect(()=>{
-    if(!loadDay)return
-    const controller=new AbortController();setFailure(false)
-    void loadDay(day,timezone,controller.signal).then(data=>{if(!controller.signal.aborted)setLoaded({day,data})}).catch(()=>{if(!controller.signal.aborted){setLoaded(null);setFailure(true)}})
-    return ()=>controller.abort()
-  },[day,timezone,loadDay,health])
-  const daily=loadDay ? loaded?.day===day?loaded.data:undefined : health
-  const samples=daily?.samples ?? []
-  return <section className="panel health-availability" aria-label="Apple Health readings">
-    <div className="panel-heading"><div><span className="eyebrow">APPLE HEALTH · RECORDED DATA</span><h2>Your daily health picture</h2><p>One source per metric · {timezone}</p></div><label className="health-date">Date<input aria-label="Health date" type="date" max={today} value={day} onChange={e=>{if(e.target.value)setDay(e.target.value)}}/></label></div>
-    {!health?.connections.length && <div className="notice">Connect the iPhone companion, request Health access and choose Sync now. Readings will appear here after the server acknowledges them.</div>}
-    {failure && <div role="alert" className="notice warning">Readings could not be loaded. Check your connection or sign in again. Previous readings have been cleared.</div>}
-    {loadDay && !daily && !failure && <p role="status" className="muted">Loading this date’s readings…</p>}
-    {!!health?.connections.length && <p className="muted small">Coverage is still being verified. Available readings can be shown during a partial import. Choose a source for each metric with multiple writers.</p>}
-    <div className="health-visible" aria-label="Visible health metrics">{healthMetrics.map(metric=><label key={metric}><input type="checkbox" checked={visible.includes(metric)} onChange={()=>setVisible(visible.includes(metric)?visible.filter(m=>m!==metric):[...visible,metric])}/>{healthLabels[metric]}</label>)}</div>
-    <div className="health-cards">{visible.map(metric=>{
-      const available=[...new Map([...(health?.samples ?? []),...samples].filter(s=>s.metric===metric).map(s=>[s.source_bundle_id,s.source_name])).entries()]
-      const source=sources[metric] ?? (available.length===1?available[0][0]:'')
-      const summary=healthDailySummary(samples,metric,source,day,timezone,daily?.truncated.includes(metric))
-      const latest=[...(health?.samples ?? []),...samples].filter(s=>s.metric===metric&&(!source||s.source_bundle_id===source)).map(s=>localDay(metric==='sleep'?s.ended_at:s.started_at,timezone)).sort().at(-1)
-      const stream=health?.streams.find(s=>s.metric===metric)
-      const records=samples.filter(s=>summary.recordIds.includes(s.id)).sort((a,b)=>b.started_at.localeCompare(a.started_at))
-      const stale=!stream?.last_acknowledged_at||Date.now()-Date.parse(stream.last_acknowledged_at)>30*60000
-      const value=summary.value===null?'—':metric==='sleep'?formatDuration(summary.value):new Intl.NumberFormat('en-GB',{maximumFractionDigits:metric==='steps'?0:1}).format(summary.value)
-      return <article className={`health-card health-${metric}`} key={metric}>
-        <div className="stat-title"><span>{healthLabels[metric]}</span><span className="stat-icon" aria-hidden="true">{metric==='sleep'?'☾':metric==='resting_heart_rate'?'♡':metric==='steps'?'↗':'⌁'}</span></div>
-        <label className="health-source">Source<select aria-label={`${healthLabels[metric]} source`} value={source} onChange={e=>setSources({...sources,[metric]:e.target.value})}><option value="">{available.length > 1 ? `Choose one of ${available.length} sources` : 'Choose a source'}</option>{available.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-        <strong className="health-value">{value}{summary.value!==null&&metric!=='sleep'&&<small> {summary.unit==='count'?'steps':summary.unit}</small>}</strong>
-        <p className="muted small">{summary.reason ?? (metric==='resting_heart_rate'?'Latest source-recorded observation':metric==='sleep'?'Asleep intervals · local wake date':'Recorded interval total · selected source')}</p>
-        {latest && <p className="muted small">Latest imported date: {latest}{latest!==day && <button className="text-button accent" onClick={()=>setDay(latest)}>Show latest {healthLabels[metric].toLowerCase()} date</button>}</p>}
-        <p className="health-quality">{!stream?.last_acknowledged_at?'Not synced yet':stream.is_partial?'Sync acknowledged · coverage unverified':'Imported coverage'}{day===today?' · Today in progress':''}{stale?' · Stale or not synced':''}</p>
-        <p className="muted small">Last acknowledged: {stream?.last_acknowledged_at ? new Date(stream.last_acknowledged_at).toLocaleString('en-GB',{timeZone:timezone}):'Not synced'}</p>
-        {!!records.length&&<details><summary>Inspect {records.length} contributing records</summary><div className="health-evidence">{records.slice(0,100).map(s=><div key={s.id}><span>{new Date(s.started_at).toLocaleString('en-GB',{timeZone:timezone})}</span><strong>{s.category?.replaceAll('_',' ') ?? `${s.value} ${s.unit}`}</strong><small>{s.source_name} · {s.source_version}</small><small>App reference: {s.id}</small></div>)}{records.length>100&&<p>Showing 100 of {records.length} contributing records.</p>}</div></details>}
-      </article>
-    })}</div>
-    <p className="muted small">Missing dates are unknown, never zero-filled. Steps and energy are unavailable when source intervals overlap or cross midnight. Sleep unions supported asleep intervals and removes awake overlap. Totals describe imported records and may differ from Apple Health’s merged view.</p>
+export type HealthSources = Partial<Record<HealthMetric, string>>
+export function HealthSourceSettings({ health, sources, onChange }: { health?: HealthSnapshot; sources: HealthSources; onChange: (sources: HealthSources) => void }) {
+  return <section className="panel"><div className="panel-heading"><div><h2>Health data sources</h2><p>Choose one writer per metric. Choices apply across Health and the cockpit for this session.</p></div></div>
+    <div className="source-settings">{healthMetrics.map(metric => {
+      const available = sourceOptions(health?.samples ?? [], metric)
+      return <label className="health-source" key={metric}>{healthLabels[metric]}<select aria-label={`${healthLabels[metric]} source`} value={sources[metric] ?? ''} onChange={e => onChange({ ...sources, [metric]: e.target.value })}><option value="">{available.length === 1 ? `Automatic · ${available[0][1]}` : 'Choose a source'}</option>{available.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+    })}</div><p className="muted small">Multiple writers are never combined. Source discovery is limited to recently imported records. Choices clear on sign-out.</p>
+  </section>
+}
+function sourceOptions(samples: HealthDay['samples'], metric: HealthMetric) {
+  return [...new Map(samples.filter(s => s.metric === metric).map(s => [s.source_bundle_id, s.source_name])).entries()]
+}
+const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
+const formatHealth = (metric: HealthMetric, value: number | null) => value === null ? '—' : metric === 'sleep' ? formatDuration(value) : number.format(value)
+
+export function HealthPanel({ health, timezone, loadDay, sources = {}, start, end, configure, children }: { children?: ReactNode; health?: HealthSnapshot; timezone: string; loadDay?: HealthDayLoader; sources?: HealthSources; start?: string; end?: string; configure?: () => void }) {
+  const companionCards = Children.toArray(children)
+  const today = localDay(new Date().toISOString(), timezone)
+  const from = start ?? shiftDay(today, -27), to = end ?? shiftDay(today, 1)
+  const days = dateBuckets([], from, to, timezone, 'day').map(b => b.date).filter(day => day <= today)
+  const [loaded, setLoaded] = useState<{ key: string; data: Map<string, HealthDay>; failed: number } | null>(null)
+  const key = `${from}/${to}/${timezone}/${today}`
+  useEffect(() => {
+    if (!loadDay) return
+    const controller = new AbortController()
+    const dates = [...new Set([today, ...days])]
+    const data = new Map<string, HealthDay>()
+    let index = 0, failed = 0
+    // Bound parallel requests; each date uses the existing paginated, owner-scoped loader.
+    const worker = async () => {
+      while (index < dates.length && !controller.signal.aborted) {
+        const day = dates[index++]
+        try { data.set(day, await loadDay(day, timezone, controller.signal)) }
+        catch { failed++ }
+      }
+    }
+    void Promise.all(Array.from({ length: Math.min(4, dates.length) }, worker)).then(() => {
+      if (!controller.signal.aborted) setLoaded({ key, data, failed })
+    })
+    return () => controller.abort()
+  // Dates derive from the range; refresh when the authorized snapshot changes.
+  }, [from, to, timezone, today, loadDay, health])
+  const ready = !loadDay || loaded?.key === key
+  const daily = (day: string) => loadDay ? ready ? loaded?.data.get(day) : undefined : health
+  const samples = [...(health?.samples ?? []), ...(ready && loaded ? [...loaded.data.values()].flatMap(d => d.samples) : [])]
+  return <section className="panel health-dashboard" aria-label={children ? 'Daily metrics' : 'Apple Health readings'}>
+    <div className="panel-heading"><div><span className="eyebrow">DAILY SNAPSHOT</span><h2>{children ? 'Today in view' : 'Health today'} <span className="muted">· {today}</span></h2></div>{configure && <button className="text-button accent" onClick={configure}>Source settings ↗</button>}</div>
+    {!health?.connections.length && <p className="notice">Pair the iPhone companion and sync to see recorded health metrics.</p>}
+    {!ready && <p role="status" className="muted">Loading daily readings and trends…</p>}
+    {ready && !!loaded?.failed && <p role="alert" className="notice warning">Some dates could not be loaded. Their values are unavailable; refresh to retry.</p>}
+    <div className="health-cards">{healthMetrics.map((metric, index) => {
+      const available = sourceOptions(samples, metric)
+      const source = sources[metric] || (available.length === 1 ? available[0][0] : '')
+      const summarize = (day: string) => {
+        const data = daily(day)
+        return healthDailySummary(data?.samples ?? [], metric, source, day, timezone, data?.truncated.includes(metric))
+      }
+      const summary = summarize(today)
+      const stream = health?.streams.find(s => s.metric === metric)
+      const stale = !stream?.last_acknowledged_at || Date.now() - Date.parse(stream.last_acknowledged_at) > 30 * 60000
+      const points = days.map(day => ({ day, value: summarize(day).value }))
+      return <Fragment key={metric}>{companionCards[index]}<article className={`health-card health-${metric}`}>
+        <div className="stat-title"><span>{healthLabels[metric]}{metric === 'active_energy' ? ' · kcal' : ''}</span><span className="stat-icon" aria-hidden="true">{metric === 'sleep' ? '☾' : metric === 'resting_heart_rate' ? '♡' : metric === 'steps' ? '↗' : 'ϟ'}</span></div>
+        <span className="kpi-day">TODAY</span>
+        <strong className="health-value" aria-label={`${healthLabels[metric]} today: ${formatHealth(metric, summary.value)}`}>{formatHealth(metric, summary.value)}{summary.value !== null && metric !== 'sleep' && <small> {summary.unit === 'count' ? 'steps' : summary.unit}</small>}</strong>
+        <p className="kpi-context">{!source ? 'Choose a writer in Settings' : summary.value === null ? summary.reason : metric === 'sleep' ? 'Asleep · local wake date' : metric === 'resting_heart_rate' ? 'Latest recorded observation today' : metric === 'active_energy' ? 'Activity energy burned today · excludes resting energy' : 'Today · recorded so far'}</p>
+        <MetricTrend points={points} label={`${healthLabels[metric]} daily trend`} format={value => value !== null && metric === 'active_energy' ? `${formatHealth(metric, value)} kcal` : formatHealth(metric, value)}/>
+        <div className="trend-footer"><span>{days[0] ?? from} → {days.at(-1) ?? to}</span><span>{points.filter(p => p.value !== null).length}/{days.length} days</span></div>
+        <p className="metric-provenance">{available.find(([id]) => id === source)?.[1] ?? (source ? 'Selected writer unavailable' : 'Source not selected')}</p>
+        <p className="health-quality">{stream?.is_partial ? 'Partial import · coverage unverified' : 'Imported records · coverage unverified'}{stale ? ' · Stale / not synced' : ''}</p>
+      </article></Fragment>
+    })}{companionCards.slice(healthMetrics.length)}</div>
+    <p className="muted small">Today is in progress · {timezone} · Gaps are unknown, never zero. One writer per metric; ambiguous intervals remain unavailable.</p>
   </section>
 }
