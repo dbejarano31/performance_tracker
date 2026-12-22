@@ -4,6 +4,13 @@ import {dateBuckets,localDay,trainingSummary,workoutDurationSeconds,workoutVolum
 const set=(source_type='normal',repetitions:number|null=10,external_load_kg:number|null=20):SetRecord=>({source_position:0,source_type,repetitions,external_load_kg,load_semantics:'external'})
 function workout(sets:SetRecord[]=[set()]):Workout{return {id:'synthetic-workout',name:'Synthetic session',started_at:'2026-03-29T00:30:00Z',ended_at:'2026-03-29T02:30:00Z',notes:null,workout_exercises:[{id:'synthetic-instance',catalog_id:'synthetic-template',source_position:0,name:'Synthetic press',workout_sets:sets.map((s,i)=>({...s,source_position:i}))}]}}
 describe('versioned volume definitions',()=>{
+ it('counts logged classifications independently of available load/reps, deduplicating workouts and respecting exercise selection',()=>{
+  const w=workout([set('normal',null),set('failure',8,null),{...set('dropset'),load_semantics:'bodyweight'},set('warmup'),set('future_type')])
+  w.workout_exercises.push({...w.workout_exercises[0],id:'second-instance',catalog_id:'second-template',workout_sets:[set('normal')]})
+  expect(trainingSummary([w,w])).toMatchObject({loggedWorkingSets:4,warmupSets:1,unknownTypeSets:1})
+  expect(trainingSummary([w],{exerciseId:'synthetic-template',includeWarmups:true})).toMatchObject({loggedWorkingSets:3,warmupSets:1,unknownTypeSets:1})
+  expect(trainingSummary([])).toMatchObject({loggedWorkingSets:0,warmupSets:0,unknownTypeSets:0})
+ })
  it('counts normal, failure and dropset rows with a separate warmup selection',()=>{
   const w=workout([set('warmup',10,10),set('normal',8,20),set('failure',6,22),set('dropset',12,12),set('future_type',10,100)])
   expect(workoutVolume(w)).toMatchObject({kgReps:436,eligibleSets:3,excludedSets:2,excluded:{warmup:1,unknownSetType:1}})

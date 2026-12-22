@@ -175,3 +175,21 @@ The overview uses one shared grid, mixing training and Health cards with the sam
 ### Oura scaffold
 
 Connections & settings lists Oura with a disabled setup-pending button. This slice performs no provider request, secret lookup or database change. Pure request plans and provisional provider projections are covered with invented fixtures; see [Oura integration](oura-integration.md) for credentials, ownership, schema and provider gates required before connecting a real account. No Oura numbers appear in the cockpit until that live path is implemented and validated.
+
+### Compact cockpit controls (T2)
+
+Overview keeps the title, freshness badge and primary date/exercise filters visible. Expand **Filter details & data notes** for the exact interval/timezone, warmup inclusion and coverage explanations; invalid date warnings stay visible. The account name is a static label. Synthetic identity/state selectors live under **Demo tools**, available only in fixture mode; they are test controls, not account switching.
+
+Mobile headers keep the signed-in account name on a dedicated row with refresh/sign-out actions. The workout calendar labels every displayed month with its year, including intervals spanning multiple months; dates retain Monday-first alignment.
+
+### Athlete UI design review (T2/T6)
+
+`npm run dev:ui-review` serves the first Overview review at `http://127.0.0.1:5175` using invented records only. Choose **Open demo workspace**. **Demo tools** exercises two synthetic owners and empty/partial/stale/reconnect/denied states. This command explicitly selects fixtures and `VITE_UI_PREVIEW=athlete`; the new presentation is enabled only in fixture mode. It does not replace the Supabase app on port 5173. The dark theme applies inside the review shell regardless of an older theme preference.
+
+This slice follows [the UI specification](Performance_Tracker_UI_Spec.md): graphite/teal tokens, narrow desktop rail, mobile bottom navigation, selected-period counts and elapsed time, weekly frequency drilldown, source records and exercise-specific load/reps/sets observations. Shared `training-v1` calculations provide logged normal/failure/dropset counts independently of missing load or reps. Warmups and unknown classifications remain separate. Existing volume/duration behavior is unchanged. Exercise charts show only compatible recorded external load, keep missing values unavailable, and provide keyboard/tap selection plus a full observation table. Their displayed plot is capped at the latest 80 observations, with an explicit notice when truncated; dates retain actual local-date spacing.
+
+The first review changes Overview and the surrounding shell; Workouts, Health and Settings retain their existing content and behavior with the scoped theme. Apple Health already exists in this workspace, so its route and source controls are retained rather than removed to match the document's earlier Hevy-only assumption. The ordinary cockpit, daily Health panels and display customization remain available in the existing app. Rolling the new Overview onto the live cockpit and reconciling its daily Health composition await design feedback; no provider gate or data scope has changed. Unimplemented credentials, deletion and provider controls remain explicitly unavailable.
+
+Run `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e:ui-review` for the built PWA review at 1440×900, 1024×768, 390×844, 320×740 and 844×390. It checks filtering/drilldown, explicit missing/partial states, selected-owner clearing, offline reopening, keyboard focus, touch targets, reduced motion and semantic text-token contrast (AA). Screenshots use fixtures and go to the system temporary directory `performance-tracker-ui-review/`; no real-account screenshots or traces are captured. These Chromium checks do not substitute for real iPhone Safari/installed-PWA testing.
+
+The UI document asks: “Start with one polished Overview screen using synthetic fixtures, obtain design feedback, and then apply the same system to the other views.” This is that first review slice. Further screen restructuring follows Daniel's feedback rather than enabling roadmap features.

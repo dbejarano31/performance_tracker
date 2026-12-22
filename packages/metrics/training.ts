@@ -27,7 +27,7 @@ export function workoutDurationSeconds(workout: Workout): number | null {
   return valid(workout.duration_seconds) ? workout.duration_seconds : null
 }
 
-function load(set: SetRecord, exercise: Workout['workout_exercises'][number]): number | null | undefined {
+export function recordedExternalLoadKg(set: SetRecord, exercise: Workout['workout_exercises'][number]): number | null | undefined {
   if (set.load_semantics === 'external') return set.external_load_kg ?? set.source_load_kg ?? null
   if (set.load_semantics !== 'unknown') return undefined
   // Hevy's weight-and-repetitions template is the only initial source mapping.
@@ -45,7 +45,7 @@ export function workoutVolume(workout: Workout, options: MetricOptions = {}): Vo
     if (!group) { group = { id: exercise.catalog_id, name: exercise.name, kgReps: null, eligibleSets: 0, excludedSets: 0 }; groups.set(exercise.catalog_id, group) }
     for (const set of exercise.workout_sets) {
       let reason: keyof Exclusions | undefined
-      const weight = load(set, exercise)
+      const weight = recordedExternalLoadKg(set, exercise)
       if (set.source_type === 'warmup' && !options.includeWarmups) reason = 'warmup'
       else if (!['normal', 'failure', 'dropset', 'warmup'].includes(set.source_type)) reason = 'unknownSetType'
       else if (weight === undefined) reason = 'unsupportedLoad'
@@ -63,6 +63,7 @@ export function workoutVolume(workout: Workout, options: MetricOptions = {}): Vo
 
 export function trainingSummary(workouts: Workout[], options: MetricOptions = {}) {
   const records = unique(workouts)
+  const sets = records.flatMap(w => w.workout_exercises.filter(e => !options.exerciseId || e.catalog_id === options.exerciseId).flatMap(e => e.workout_sets))
   const volume = records.map(w => workoutVolume(w, options))
   const durations = records.map(workoutDurationSeconds)
   const eligibleSets = volume.reduce((sum,v) => sum + v.eligibleSets, 0)
@@ -71,6 +72,10 @@ export function trainingSummary(workouts: Workout[], options: MetricOptions = {}
   return {
     metricVersion: METRIC_VERSION, volumeUnit: 'kg × reps', durationUnit: 'seconds',
     workoutIds: records.map(w => w.id), workoutCount: records.length,
+    // Logged classifications are independent of load/repetition availability.
+    loggedWorkingSets: sets.filter(s => ['normal', 'failure', 'dropset'].includes(s.source_type)).length,
+    warmupSets: sets.filter(s => s.source_type === 'warmup').length,
+    unknownTypeSets: sets.filter(s => !['normal', 'failure', 'dropset', 'warmup'].includes(s.source_type)).length,
     volumeKgReps: eligibleSets ? volume.reduce((sum,v) => sum + (v.kgReps ?? 0), 0) : null,
     eligibleSets, excludedSets,
     durationSeconds: knownDurations.length ? knownDurations.reduce((a,b) => a+b, 0) : null,

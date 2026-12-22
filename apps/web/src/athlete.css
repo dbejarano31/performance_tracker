@@ -1,0 +1,253 @@
+/* First design-review slice. Scoped to the explicit, synthetic-only preview. */
+.athlete-app {
+  --bg: #10151d;
+  --nav: #121923;
+  --surface: #19222d;
+  --surface-raised: #222e3b;
+  --surface-inset: #141d27;
+  --border: #344252;
+  --text: #f1f5f9;
+  --text-secondary: #a9b6c5;
+  --text-muted: #91a1b2;
+  --accent: #60d8bf;
+  --accent-soft: #193d39;
+  --training: #61d9c0;
+  --load: #a89cfb;
+  --cardio: #68b7f6;
+  --sleep: #9f9cfb;
+  --heart: #f58ea1;
+  --warning: #f3c172;
+  --error: #ff9b9b;
+  --canvas-glow: #18232e;
+  --panel-shadow: #00000014;
+  --surface-soft: var(--surface-inset);
+  --line: var(--border);
+  --muted: var(--text-secondary);
+  color-scheme: dark;
+  color: var(--text);
+  background: radial-gradient(ellipse at 70% 0%, var(--canvas-glow) 0%, var(--bg) 55%);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.athlete-app :is(button, a, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.athlete-app :is(button, select, input:not([type=checkbox])) { min-height: 44px; }
+.athlete-app .ui-icon { flex-shrink: 0; vertical-align: middle; }
+.athlete-app .skip-link { position: fixed; top: -80px; left: 88px; padding: 12px 20px; background: var(--accent); color: var(--bg); z-index: 30; border-radius: 8px; }
+.athlete-app .skip-link:focus { top: 12px; }
+.athlete-app .sidebar { width: 72px; background: var(--nav); padding: 24px 8px 16px; border-right: 1px solid var(--border); z-index: 20; }
+.athlete-app .brand { display: flex; padding: 0; justify-content: center; }
+.athlete-app .brand-mark { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; letter-spacing: -1px; border-color: var(--border); }
+.athlete-app :is(.brand-name, .nav-label) { display: none; }
+.athlete-app nav { display: flex; flex-direction: column; flex: 1; margin-top: 40px; gap: 12px; }
+.athlete-app nav a { min-height: 58px; width: 56px; padding: 8px 0; gap: 5px; flex-direction: column; justify-content: center; border-radius: 8px; color: var(--text-muted); }
+.athlete-app nav .nav-text { font-size: 12px; width: auto; line-height: 1.3; }
+.athlete-app nav a[aria-current=page] { color: var(--accent); background: var(--accent-soft); }
+.athlete-app nav a:last-child { margin-top: auto; }
+.athlete-app .workspace { margin-left: 72px; width: calc(100% - 72px); }
+.athlete-app .topbar { height: 64px; padding: 0 32px; border: 0; background: transparent; }
+.athlete-app .breadcrumb { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+.athlete-app .identity { font-size: 13px; gap: 16px; }
+.athlete-app .account-display { border: 0; padding: 0; max-width: 220px; }
+.athlete-app .avatar { height: 32px; width: 32px; font-size: 13px; }
+.athlete-app .identity .pill { font-size: 12px; padding: 4px 8px; border-radius: 6px; }
+.athlete-app .text-button { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; padding: 8px; }
+.athlete-app .preview-bar { padding: 8px 32px; background: var(--surface-inset); color: var(--text-secondary); font-size: 12px; border-block: 1px solid var(--border); gap: 12px; }
+.athlete-app .preview-bar strong { color: var(--accent); font-weight: 500; }
+.athlete-app .demo-tools summary { font-size: 12px; min-height: 28px; display: list-item; align-content: center; }
+.athlete-app .demo-tools label, .athlete-app .demo-tools select { font-size: 13px; }
+.athlete-app main { padding: 28px 32px 32px; max-width: 1600px; }
+.athlete-app .page-heading { gap: 24px; margin-bottom: 20px; align-items: flex-start; }
+.athlete-app h1 { font-size: 32px; line-height: 1.15; letter-spacing: -1px; font-weight: 600; }
+.athlete-app h2 { font-size: 15px; line-height: 1.4; font-weight: 600; letter-spacing: -.15px; }
+.athlete-app .page-heading p { font-size: 13px; margin: 12px 0 0; }
+.athlete-app .status-badge { border-radius: 6px; font-size: 12px; padding: 7px 10px; white-space: normal; flex-shrink: 0; margin-top: 2px; }
+.athlete-app .caution { color: var(--warning); }
+.athlete-app .filterbar { justify-content: flex-start; gap: 24px; }
+.athlete-app .segmented { padding: 3px; border-radius: 8px; width: auto; }
+.athlete-app .segmented button { min-height: 38px; padding: 6px 16px; font-size: 13px; border-radius: 6px; }
+.athlete-app .segmented button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
+.athlete-app .exercise-filter { font-size: 13px; gap: 12px; }
+.athlete-app :is(select, input) { font-size: 13px; border-radius: 8px; padding: 10px 12px; max-width: 100%; }
+.athlete-app .exercise-filter select { min-width: 200px; }
+.athlete-app .filter-details { margin: 12px 0 24px; }
+.athlete-app .filter-details > summary { font-size: 12px; min-height: 28px; align-content: center; }
+.athlete-app :is(.interval, .volume-toggle, .coverage-detail, .notice, .small, .muted) { font-size: 13px; }
+.athlete-app .notice { padding: 12px 16px; border-radius: 8px; }
+.athlete-app .date-inputs { flex-wrap: wrap; }
+.athlete-app .date-inputs label { font-size: 13px; }
+.athlete-app .panel, .athlete-app .summary-card { border-radius: 14px; padding: 20px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 1px 2px var(--panel-shadow); }
+.athlete-app .panel-heading { margin-bottom: 20px; align-items: flex-start; gap: 12px; }
+.athlete-app .panel-heading p { font-size: 13px; margin: 4px 0 0; }
+.athlete-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.summary-card { min-width: 0; }
+.summary-label { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--text-secondary); font-weight: 500; }
+.summary-label .ui-icon { color: var(--training); }
+.sets-summary .ui-icon { color: var(--load); }
+.metric-unit { font-size: 12px; letter-spacing: .8px; font-weight: 400; color: var(--text-muted); }
+.summary-card > strong { display: block; font-size: 38px; line-height: 1.05; letter-spacing: -1.2px; font-weight: 600; margin: 20px 0 10px; }
+.summary-card > p { font-size: 13px; margin: 0 0 20px; color: var(--text-secondary); }
+.summary-foot { font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.series-dot { display: inline-block; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--training); }
+.athlete-content-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.athlete-content-grid .panel { margin-bottom: 0; }
+.athlete-frequency { grid-column: span 8; }
+.athlete-recent { grid-column: 9 / 13; grid-row: span 2; align-self: stretch; min-width: 0; }
+.athlete-recent > .panel { height: 100%; }
+.athlete-exercise { grid-column: span 8; }
+.chart-legend, .exercise-series-label { display: inline-flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.weekly-chart { display: flex; height: 196px; padding: 12px 0 0; }
+.weekly-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--text-muted); padding: 20px 12px 32px 0; min-width: 32px; text-align: right; }
+.weekly-columns { display: flex; flex: 1; gap: 12px; min-width: 0; background: repeating-linear-gradient(to top, transparent 0, transparent calc(50% - 1px), var(--border) 50%); background-size: 100% calc(100% - 60px); background-position: 0 28px; background-repeat: no-repeat; overflow-x: auto; scrollbar-width: thin; }
+.week-column { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 64px; padding: 0 4px; background: transparent; color: var(--text); border: 0; border-radius: 6px; }
+.week-value { font-size: 13px; line-height: 20px; margin-bottom: 8px; }
+.week-track { flex: 1; width: min(100%, 48px); display: flex; align-items: flex-end; }
+.week-bar { background: var(--training); width: 100%; border-radius: 5px 5px 0 0; }
+.week-column:hover { background: var(--surface-raised); }
+.partial-bar { opacity: .7; }
+.unknown-week .week-track { border-bottom: 1px dashed var(--text-muted); }
+.week-label { font-size: 12px; color: var(--text-secondary); margin-top: 12px; white-space: nowrap; }
+.chart-note { color: var(--text-muted); font-size: 12px; line-height: 1.5; margin: 16px 0 0; }
+.chart-data { font-size: 12px; color: var(--text-secondary); margin-top: 12px; }
+.chart-data summary { cursor: pointer; min-height: 28px; align-content: center; }
+.chart-data .table-scroll { max-height: 300px; margin-top: 12px; }
+.athlete-app :is(th, td, td small) { font-size: 12px; }
+.athlete-app caption { text-align: left; padding-bottom: 12px; color: var(--text-secondary); }
+.athlete-app th { white-space: normal; }
+.athlete-app .workout-row { gap: 12px; padding: 16px 0; }
+.athlete-app .workout-name strong { font-size: 14px; font-weight: 500; }
+.athlete-app .workout-name small { font-size: 12px; }
+.athlete-app .workout-name { min-width: 0; overflow-wrap: anywhere; }
+.athlete-app .workout-icon { background: var(--surface-inset); color: var(--text-muted); border: 1px solid var(--border); width: 36px; height: 36px; flex-shrink: 0; }
+.athlete-app .row-metrics { min-width: 88px; }
+.athlete-app .row-metrics strong { font-size: 13px; }
+.athlete-app .row-metrics small { font-size: 12px; }
+.athlete-app .source-tag { font-size: 12px; background: var(--surface-inset); color: var(--text-secondary); }
+.athlete-recent .workout-row { flex-wrap: wrap; gap: 8px; }
+.athlete-recent .workout-name { flex-basis: calc(100% - 48px); }
+.athlete-recent .workout-name small { display: block; }
+.athlete-recent .workout-icon { align-self: flex-start; }
+.athlete-recent .row-metrics { margin-left: 44px; text-align: left; flex: 1; }
+.athlete-recent :is(.row-metrics small, .workout-row .source-tag) { display: none; }
+.athlete-recent .workout-row > span:last-child { color: var(--text-muted); }
+.athlete-app .view-all-workouts { color: var(--accent); margin: 16px 0 0 -8px; }
+.athlete-exercise .series-dot { background: var(--load); }
+.exercise-chart-controls { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+.athlete-app .full-select { font-size: 13px; flex: 1; min-width: 0; }
+.athlete-app .full-select select { width: 100%; min-width: 0; }
+.observation-readout { display: flex; align-items: baseline; gap: 12px; margin: 20px 0 16px; min-height: 32px; }
+.observation-readout > strong { font-size: 24px; font-weight: 600; line-height: 1.3; flex-shrink: 0; }
+.observation-readout > span { font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.observation-chart { display: flex; height: 144px; padding: 8px 16px 0 0; }
+.observation-axis { display: flex; flex-direction: column; justify-content: space-between; min-width: 36px; padding-right: 12px; color: var(--text-muted); text-align: right; font-size: 12px; }
+.observation-plot { flex: 1; min-width: 0; margin: 6px 0; position: relative; border-bottom: 1px solid var(--border); background: repeating-linear-gradient(to top, transparent 0, transparent calc(50% - 1px), var(--border) 50%); }
+.observation-point { position: absolute; transform: translateX(-50%); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--load); background: transparent; }
+.observation-point::before { content: ''; display: block; width: 7px; height: 7px; background: var(--load); border-radius: 50%; margin: auto; }
+.observation-point[aria-pressed=true]::before { outline: 1px solid var(--load); outline-offset: 4px; }
+.observation-point:hover { background: var(--surface-raised); }
+.observation-point.missing-point::before { display: none; }
+.observation-point.missing-point { color: var(--text-muted); font-size: 16px; }
+.observation-dates { display: flex; justify-content: space-between; margin: 12px 0 0 36px; color: var(--text-secondary); font-size: 12px; }
+.overview-provenance { font-size: 12px; color: var(--text-muted); margin: 20px 0 0; }
+.overview-empty { padding: 24px 0 12px; }
+.overview-empty p { font-size: 13px; color: var(--text-secondary); }
+.athlete-app .primary, .athlete-app .secondary { display: inline-flex; gap: 8px; align-items: center; justify-content: center; font-size: 13px; border-radius: 8px; }
+.athlete-app .welcome { margin: 48px auto; max-width: 440px; text-align: center; }
+.athlete-app .welcome h1 { font-size: 36px; }
+.athlete-app .welcome > p { font-size: 14px; }
+.athlete-app .welcome .eyebrow { font-size: 12px; letter-spacing: .6px; }
+.athlete-app .login-panel { max-width: none; margin-top: 24px; text-align: left; padding: 24px; border-radius: 14px; }
+.athlete-app .login-panel :is(p, small) { font-size: 13px; }
+.athlete-app .state p { font-size: 14px; }
+.athlete-app footer { font-size: 12px; letter-spacing: 0; margin: 0 32px; padding: 20px 0 24px; gap: 16px; flex-wrap: wrap; }
+@media (min-width: 1600px) { .athlete-app main { padding-top: 32px; } }
+@media (min-width: 768px) and (max-width: 1199px) {
+  .athlete-app main { padding: 24px; }
+  .athlete-app .topbar, .athlete-app .preview-bar { padding-inline: 24px; }
+  .athlete-frequency, .athlete-exercise { grid-column: 1 / -1; }
+  .athlete-recent { grid-column: 1 / -1; grid-row: auto; order: 1; }
+  .athlete-recent .workout-row { flex-wrap: nowrap; }
+  .athlete-recent .workout-name { flex-basis: auto; }
+  .athlete-recent .row-metrics { margin-left: 0; flex: 0 0 auto; }
+  .athlete-app .identity { gap: 12px; }
+  .summary-card > strong { font-size: 34px; }
+}
+@media (max-width: 767px) {
+  .athlete-app .sidebar { position: fixed; inset: auto 0 0; width: 100%; padding: 4px 8px max(4px, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--border); background: var(--nav); }
+  .athlete-app .sidebar .brand { display: none; }
+  .athlete-app nav { flex-direction: row; margin: 0; gap: 4px; }
+  .athlete-app nav a { flex: 1; width: auto; min-width: 0; margin: 0; padding: 8px 2px; min-height: 58px; }
+  .athlete-app nav a:last-child { margin: 0; }
+  .athlete-app nav .nav-text { font-size: 12px; }
+  .athlete-app .workspace { width: 100%; margin: 0; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .athlete-app .topbar { height: auto; padding: 16px; gap: 12px; flex-wrap: wrap; }
+  .athlete-app .topbar .breadcrumb { flex-basis: auto; max-width: none; color: var(--text); }
+  .athlete-app .identity { width: 100%; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .athlete-app .identity .account-display { display: flex; margin-right: auto; flex: 1; max-width: none; }
+  .athlete-app .identity .avatar { display: grid; }
+  .athlete-app .identity .pill { display: none; }
+  .athlete-app .identity .text-button { padding: 6px; flex-shrink: 0; }
+  .athlete-app .preview-bar { padding: 8px 16px; font-size: 12px; align-items: center; }
+  .athlete-app .preview-bar > span { max-width: 68%; }
+  .athlete-app .preview-bar strong { display: block; }
+  .athlete-app main { padding: 24px 16px; }
+  .athlete-app .page-heading { flex-direction: column; gap: 12px; align-items: flex-start; margin: 0 0 20px; }
+  .athlete-app h1, .athlete-app .page-heading h1 { font-size: 27px; letter-spacing: -.6px; }
+  .athlete-app .page-heading p { line-height: 1.5; }
+  .athlete-app .status-badge { margin: 0; font-size: 12px; }
+  .athlete-app .filterbar { flex-direction: column; gap: 12px; align-items: stretch; }
+  .athlete-app .filterbar .segmented { width: 100%; justify-content: space-between; }
+  .athlete-app .segmented button { min-height: 44px; flex: 1; padding-inline: 10px; font-size: 13px; }
+  .athlete-app .exercise-filter select { min-width: 0; flex: 1; }
+  .athlete-app .filter-details { margin-bottom: 20px; }
+  .athlete-app .interval { font-size: 12px; }
+  .athlete-app .interval span { display: block; }
+  .athlete-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .athlete-app .summary-card { padding: 16px; }
+  .summary-label { font-size: 13px; line-height: 1.4; min-height: 36px; gap: 8px; }
+  .summary-label .ui-icon { width: 18px; height: 18px; }
+  .summary-card > strong { font-size: 36px; margin-top: 16px; }
+  .summary-card > p { min-height: 40px; margin-bottom: 16px; font-size: 12px; }
+  .summary-foot { font-size: 12px; line-height: 1.5; }
+  .time-summary { grid-column: 1 / -1; }
+  .time-summary .summary-label { min-height: 0; }
+  .time-summary > strong { font-size: 32px; }
+  .time-summary > p { min-height: 0; }
+  .athlete-content-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .athlete-content-grid > * { grid-column: 1 / -1; grid-row: auto; }
+  .athlete-recent { order: 1; }
+  .athlete-app .panel { padding: 16px; }
+  .athlete-app .panel-heading { flex-wrap: wrap; gap: 8px; }
+  .athlete-app .panel-heading p { font-size: 12px; }
+  .athlete-frequency .chart-legend { display: none; }
+  .weekly-columns { gap: 4px; }
+  .week-column { min-width: 52px; }
+  .week-track { max-width: 32px; }
+  .exercise-chart-controls { flex-direction: column; align-items: stretch; gap: 12px; }
+  .athlete-app .full-select { gap: 12px; }
+  .exercise-chart-controls .segmented { align-self: flex-start; }
+  .observation-readout { flex-direction: column; gap: 6px; min-height: 72px; }
+  .observation-readout > span { font-size: 12px; }
+  .athlete-recent .workout-row { flex-wrap: nowrap; }
+  .athlete-recent .workout-name { flex: 1; }
+  .athlete-recent .row-metrics { flex: 0; min-width: 58px; margin: 0; text-align: right; }
+  .athlete-recent .workout-row > span:last-child { display: none; }
+  .athlete-app .workout-list .workout-icon { width: 28px; height: 28px; font-size: 16px; }
+  .athlete-app .workout-row { gap: 8px; }
+  .athlete-app .workout-row .row-metrics { min-width: 64px; }
+  .athlete-app .workout-row .source-tag { display: none; }
+  .athlete-app .date-inputs label { flex-direction: column; align-items: stretch; gap: 4px; }
+  .athlete-app .date-inputs input { max-width: 100%; width: 100%; }
+  .athlete-app .welcome { margin-top: 24px; }
+  .athlete-app footer { margin: 0 16px; font-size: 12px; }
+  .athlete-app .skip-link { left: 16px; }
+}
+@media (max-width: 359px) {
+  .athlete-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .time-summary { grid-column: auto; }
+  .summary-card > p { min-height: 0; }
+  .summary-label { min-height: 0; }
+  .athlete-app .segmented button { padding-inline: 7px; }
+}
+@media (prefers-reduced-motion: reduce) { .athlete-app *, .athlete-app *::before { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: no-preference) { .athlete-app :is(button, a) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; } }

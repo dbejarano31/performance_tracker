@@ -23,6 +23,7 @@ test('identity switching and sign-out remove previous record details', async ({ 
   await enter(page)
   await page.getByRole('link', { name: 'Workout history' }).click()
   await page.getByRole('button', { name: /Upper body/ }).first().click()
+  await page.getByText('Demo tools', { exact: true }).click()
   await page.getByLabel('Preview identity').selectOption('two')
   await expect(page.getByRole('button', { name: /Full body/ }).first()).toBeVisible()
   await expect(page.getByText('App reference: demo-one-workout-1')).toHaveCount(0)
@@ -34,6 +35,7 @@ test('identity switching and sign-out remove previous record details', async ({ 
 
 test('empty, denied, degraded and reconnect states are explicit', async ({ page }) => {
   await enter(page)
+  await page.getByText('Demo tools', { exact: true }).click()
   await page.getByLabel('Preview state').selectOption('empty')
   await expect(page.getByText('No workouts in this interval')).toBeVisible()
   await page.getByLabel('Preview state').selectOption('stale')
@@ -90,6 +92,10 @@ test('PWA reopens offline with shell only and caches no data routes', async ({ p
 test('layout fits the viewport without horizontal scrolling', async ({ page }) => {
   await enter(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await expect(page.getByLabel('Signed-in account')).toContainText('Alex')
+  await expect(page.getByLabel('Signed-in account')).toBeVisible()
+  await expect(page.locator('.calendar-month').first()).toBeVisible()
+  await expect(page.locator('.calendar-month').first()).toHaveText(/[A-Z][a-z]+ \d{4}/)
   const grid = page.locator('.health-dashboard > .health-cards')
   await expect(grid.locator(':scope > .stat-volume')).toHaveCount(1)
   await expect(grid.locator(':scope > .health-steps')).toHaveCount(1)
@@ -105,6 +111,7 @@ test('shows defined volume, duration and date-based frequency with working-set s
   const totals = page.locator('.training-totals')
   await expect(totals.getByRole('group', {name:'External-load volume daily trend'})).toContainText('374 kg × reps')
   await expect(totals.getByRole('group', {name:'Workout time daily trend'})).toContainText('43 min')
+  await page.getByText('Filter details & data notes', { exact: true }).click()
   await page.getByLabel('Include warmups in volume').check()
   await expect(totals.getByRole('group', {name:'External-load volume daily trend'})).toContainText('494 kg × reps')
   await page.getByLabel('Workout trend metric').selectOption('duration')

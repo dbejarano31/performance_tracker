@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { Workout } from '../../../packages/contracts/browser'
 import { dateBuckets, localDay, trainingSummary, workoutDurationSeconds, workoutVolume, type MetricOptions, type Volume } from '../../../packages/metrics/training'
 
@@ -25,15 +25,19 @@ export function FrequencyByDate({ workouts, timezone, start, end, incomplete, op
   const [granularity, setGranularity] = useState<'day' | 'week'>('day')
   const buckets = dateBuckets(workouts, start, end, timezone, granularity, options)
   const max = Math.max(1, ...buckets.map(b => b.workoutCount))
-  const offset = buckets[0] ? (new Date(buckets[0].date + 'T12:00:00Z').getUTCDay()+6)%7 : 0
+  const monthLabel = (day: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
   return <section className="panel frequency-panel">
     <div className="panel-heading"><div><h2>Recorded workouts</h2><p>Session start dates · {timezone}</p></div><div className="segmented compact"><button aria-pressed={granularity==='day'} onClick={()=>setGranularity('day')}>Daily</button><button aria-pressed={granularity==='week'} onClick={()=>setGranularity('week')}>Weekly</button></div></div>
     {!buckets.length ? <p className="muted">Choose a valid interval of up to one year.</p> : granularity === 'day' ? <div className="calendar-scroll"><div className="workout-calendar">
       {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><span className="weekday" key={day}>{day}</span>)}
-      {Array.from({length:offset},(_,i)=><span key={`padding-${i}`}/>)}
-      {buckets.map(b=><button key={b.date} className={`calendar-day ${b.workoutCount ? 'has-workout' : incomplete ? 'coverage-unknown' : ''}`} onClick={()=>select(b.start,b.end)} title={`${b.date}: ${b.workoutCount} recorded workouts${incomplete && !b.workoutCount ? '; coverage incomplete' : ''}`} aria-label={`${b.date}: ${b.workoutCount} recorded workouts`}>
-        <small>{b.date.slice(8)}{b.date.endsWith('-01') ? `/${b.date.slice(5,7)}` : ''}</small><strong>{b.workoutCount || '·'}</strong>
-      </button>)}
+      {buckets.map((b,index)=><Fragment key={b.date}>
+        {(index === 0 || b.date.slice(0,7) !== buckets[index-1].date.slice(0,7)) && <>
+          <h3 className="calendar-month">{monthLabel(b.date)}</h3>
+          {Array.from({length:(new Date(b.date+'T12:00:00Z').getUTCDay()+6)%7},(_,i)=><span aria-hidden="true" key={`padding-${i}`}/>)}
+        </>}
+        <button key={b.date} className={`calendar-day ${b.workoutCount ? 'has-workout' : incomplete ? 'coverage-unknown' : ''}`} onClick={()=>select(b.start,b.end)} title={`${b.date}: ${b.workoutCount} recorded workouts${incomplete && !b.workoutCount ? '; coverage incomplete' : ''}`} aria-label={`${b.date}: ${b.workoutCount} recorded workouts`}>
+        <small>{b.date.slice(8)}</small><strong>{b.workoutCount || '·'}</strong>
+      </button></Fragment>)}
     </div></div> : <div className="frequency-chart" role="group" aria-label="Weekly workout frequency">{buckets.map(b=><button className="frequency-column frequency-button" key={b.date} onClick={()=>select(b.start,b.end)} aria-label={`Week of ${b.date}: ${b.workoutCount} recorded workouts${b.partialPeriod ? ', partial week' : ''}`}><span>{b.workoutCount}</span><div className="bar-track"><div className="bar" style={{height:`${b.workoutCount/max*100}%`}}/></div><small>{b.date.slice(5)}{b.partialPeriod ? '*' : ''}</small></button>)}</div>}
     <p className="muted small">Click a date to inspect its sessions. {incomplete ? 'Empty dates mean no imported records; coverage is incomplete.' : 'Counts describe imported records.'} Weekly buckets start Monday; * marks a partial week.</p>
     <details className="date-breakdown"><summary>Show date breakdown</summary><div className="table-scroll"><table><thead><tr><th>Date{granularity==='week'?' (week starts)':''}</th><th>Workouts</th><th>Elapsed time</th><th>Eligible volume</th></tr></thead><tbody>{buckets.map(b=><tr key={b.date}><td><button className="text-button" onClick={()=>select(b.start,b.end)}>{b.date}</button></td><td>{b.workoutCount}</td><td>{formatDuration(b.durationSeconds)}</td><td>{formatVolume(b.volumeKgReps)}</td></tr>)}</tbody></table></div></details>
