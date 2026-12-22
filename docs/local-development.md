@@ -193,3 +193,27 @@ The first review changes Overview and the surrounding shell; Workouts, Health an
 Run `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e:ui-review` for the built PWA review at 1440×900, 1024×768, 390×844, 320×740 and 844×390. It checks filtering/drilldown, explicit missing/partial states, selected-owner clearing, offline reopening, keyboard focus, touch targets, reduced motion and semantic text-token contrast (AA). Screenshots use fixtures and go to the system temporary directory `performance-tracker-ui-review/`; no real-account screenshots or traces are captured. These Chromium checks do not substitute for real iPhone Safari/installed-PWA testing.
 
 The UI document asks: “Start with one polished Overview screen using synthetic fixtures, obtain design feedback, and then apply the same system to the other views.” This is that first review slice. Further screen restructuring follows Daniel's feedback rather than enabling roadmap features.
+
+### Forest glass appearance (T2)
+
+The workspace uses a bundled decorative forest landscape with translucent cards,
+light/dark themes and an opaque surface fallback when backdrop blur is unavailable.
+The sidebar's subtle three-line Close sidebar / Open sidebar button collapses it
+to a 56px rail containing only the button. The button moves to the right as the
+panel expands. On phones navigation starts closed without reserving any sidebar width. The
+header menu button opens a drawer over a dimmed workspace. Selecting a view,
+tapping outside or pressing Escape closes it; focus stays inside the open drawer
+and background scrolling is paused.
+Hidden navigation is removed from keyboard access;
+the button reports its expanded state. This layout choice stays in memory only.
+This presentation also applies to the synthetic athlete review. No external image
+requests or provider configuration are required.
+
+
+### Minimal measure cards (T2)
+
+Health and training measure cards show today's reading and a trend with value/date
+axes. Daily values and Details expand for exact observations, provenance, coverage,
+and metric definitions. Missing-reading reasons and compact partial/stale notices
+remain visible. This replaces the earlier always-visible daily value strip; metric
+calculations, units, source choices and missing-data behavior are unchanged.

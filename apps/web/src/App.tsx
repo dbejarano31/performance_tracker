@@ -22,9 +22,35 @@ const route = (): View => views.find(v => v.path === location.pathname)?.id ?? '
 const shownDate = (instant: string | null, timezone: string) => instant ? new Intl.DateTimeFormat('en-GB', { timeZone: timezone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(instant)) : 'Not available'
 
 export function App({ backend, redesignPreview = false }: { backend: Backend; redesignPreview?: boolean }) {
+  const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 767px)').matches ?? false)
+  const [sidebarOpen, setSidebarOpen] = useState(() => !(window.matchMedia?.('(max-width: 767px)').matches ?? false))
+  const sidebarToggle = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 767px)')
+    if (!media) return
+    const resize = () => { setMobile(media.matches); setSidebarOpen(!media.matches) }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
+  useEffect(() => {
+    if (!mobile || !sidebarOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setSidebarOpen(false); sidebarToggle.current?.focus() }
+      if (event.key !== 'Tab') return
+      const controls = Array.from(document.querySelectorAll<HTMLElement>('.sidebar button, .sidebar a, .sidebar select')).filter(el => el.getClientRects().length > 0)
+      const first = controls[0], last = controls[controls.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+    }
+    document.addEventListener('keydown', keydown)
+    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', keydown) }
+  }, [mobile, sidebarOpen])
   const [snapshot, setSnapshot] = useState<BrowserSnapshot | null>(null)
   const [status, setStatus] = useState<'loading' | 'signed-out' | 'ready' | 'denied' | 'error'>('loading')
   const [message, setMessage] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [view, setView] = useState<View>(route)
   const [revision, setRevision] = useState(0)
@@ -36,7 +62,7 @@ export function App({ backend, redesignPreview = false }: { backend: Backend; re
   const request = useRef<AbortController | null>(null)
   const cleared = useRef(false)
   const refreshInPlace = useRef(false)
-  const clear = () => { refreshInPlace.current = false; request.current?.abort(); connectionRequest.current?.abort(); setSnapshot(null) }
+  const clear = () => { setRefreshing(false); refreshInPlace.current = false; request.current?.abort(); connectionRequest.current?.abort(); setSnapshot(null) }
   useEffect(() => {
     let mounted = true
     const result = new URLSearchParams(location.search).get('hevy')
@@ -65,19 +91,20 @@ export function App({ backend, redesignPreview = false }: { backend: Backend; re
     if (!initialized.current || !online || cleared.current) return
     const controller = new AbortController(); request.current?.abort(); request.current = controller
     const background = refreshInPlace.current; refreshInPlace.current = false
+    if (background) setRefreshing(true)
     if (!background) { setStatus('loading'); setSnapshot(null) }
     void backend.load(controller.signal).then(result => {
       if (controller.signal.aborted) return
-      setSnapshot(result); setStatus(result ? 'ready' : 'signed-out')
+      setRefreshing(false); setSnapshot(result); setStatus(result ? 'ready' : 'signed-out')
     }).catch(error => {
       if (controller.signal.aborted) return
-      setSnapshot(null)
+      setRefreshing(false); setSnapshot(null)
       if (error instanceof SessionExpired) { setStatus('signed-out'); setMessage('Your session has ended. Sign in again to continue.') }
       else setStatus(error instanceof AccessDenied ? 'denied' : 'error')
     })
     return () => controller.abort()
   }, [backend, revision, online])
-  const navigate = (next: View) => { setView(next); history.pushState(null, '', views.find(v => v.id === next)!.path) }
+  const navigate = (next: View) => { if (mobile) { setSidebarOpen(false); sidebarToggle.current?.focus() } setView(next); history.pushState(null, '', views.find(v => v.id === next)!.path) }
   const signOut = async () => {
     cleared.current = true; clear(); setStatus('signed-out'); setMessage('')
     try { await backend.signOut(); navigate('overview') }
@@ -101,16 +128,20 @@ export function App({ backend, redesignPreview = false }: { backend: Backend; re
   }
   const preview = (owner = previewOwner, state = previewState) => { setPreviewOwner(owner); setPreviewState(state); cleared.current = false; backend.preview?.(owner, state) }
   const login = async (provider: 'google' | 'azure') => { cleared.current = false; setMessage(''); try { await backend.signIn(provider) } catch { setMessage('Sign-in is unavailable. Please try again.') } }
-  return <div className={`app-layout${redesignPreview ? ' athlete-app' : ''}`}>
+  return <div className={`app-layout${redesignPreview ? ' athlete-app' : ''}${sidebarOpen ? '' : ' sidebar-closed'}`}>
     {redesignPreview && <a className="skip-link" href="#main-content">Skip to content</a>}
-    <aside className="sidebar">
+    {mobile && sidebarOpen && <button className="sidebar-backdrop" aria-label="Close navigation" tabIndex={-1} onClick={() => { setSidebarOpen(false); sidebarToggle.current?.focus() }}/> }
+    <aside className="sidebar" aria-label="Workspace sidebar">
+      <button ref={sidebarToggle} className="sidebar-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar" onClick={() => setSidebarOpen(open => !open)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+      <div id="workspace-sidebar" className="sidebar-content" hidden={!sidebarOpen}>
       <a className="brand" href="/" aria-label="Performance Tracker home" onClick={e => { e.preventDefault(); navigate('overview') }}><span className="brand-mark">{redesignPreview ? 'PT' : <>p<span>t</span></>}</span><span className="brand-name">Performance<br/><strong>Tracker</strong></span></a>
       <div className="nav-label">YOUR WORKSPACE</div>
       <nav aria-label="Main navigation">{views.filter(v => !redesignPreview || v.id !== 'health' || !!snapshot?.health?.connections.length).map(v => <a key={v.id} href={v.path} title={v.label} aria-label={v.label} aria-current={view === v.id ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(v.id) }}>{redesignPreview ? <UiIcon name={v.id}/> : <span aria-hidden="true">{v.icon}</span>}{redesignPreview ? <span className="nav-text">{v.id === 'settings' ? 'Settings' : v.id === 'workouts' ? 'Workouts' : v.label}</span> : v.label}</a>)}</nav>
       {!redesignPreview && <><div className="sidebar-connections"><div className="nav-label">DATA SOURCES</div><div><span>Hevy</span><span className={snapshot?.connections.some(c => c.provider === 'hevy' && c.connection_status === 'connected') ? 'source-indicator connected' : 'source-indicator'}/></div><div><span>Apple Health</span><small>{snapshot?.health?.connections.length ? 'Paired' : 'Not paired'}</small></div><div><span>Oura</span><small>Not connected</small></div></div><div className="sidebar-bottom"><ThemeControl/><span className="live-dot"/> Private by design<p>Your records. Your perspective.</p></div></>}
+      </div>
     </aside>
-    <div className="workspace">
-      <header className="topbar"><span className="breadcrumb">{redesignPreview ? 'Performance Tracker' : <>Workspace <span>/</span> {views.find(v => v.id === view)?.label}</>}</span><div className="identity"><span className="pill">{backend.mode === 'fixtures' ? 'Synthetic preview' : 'Private workspace'}</span>{snapshot && <div className="account-display" aria-label="Signed-in account"><span className="avatar" aria-hidden="true">{(snapshot.profile.display_name?.trim() || 'U')[0].toUpperCase()}</span><span>{snapshot.profile.display_name?.trim() || 'Your account'}</span></div>}<button className="text-button" disabled={!snapshot} onClick={() => { refreshInPlace.current = true; setRevision(n => n + 1) }}>{redesignPreview ? <UiIcon name="refresh"/> : '↻'} Refresh</button><button className="text-button" onClick={() => void signOut()}>Sign out</button></div></header>
+    <div className="workspace" inert={mobile && sidebarOpen}>
+      <header className="topbar"><div className="workspace-heading"><span className="breadcrumb">{redesignPreview ? 'Performance Tracker' : <>Workspace <span>/</span> {views.find(v => v.id === view)?.label}</>}</span></div><div className="identity"><span className="pill">{backend.mode === 'fixtures' ? 'Synthetic preview' : 'Private workspace'}</span>{snapshot && <div className="account-display" aria-label="Signed-in account"><span className="avatar" aria-hidden="true">{(snapshot.profile.display_name?.trim() || 'U')[0].toUpperCase()}</span><span>{snapshot.profile.display_name?.trim() || 'Your account'}</span></div>}<button className="text-button" disabled={!snapshot || refreshing} onClick={() => { setRefreshing(true); refreshInPlace.current = true; setRevision(n => n + 1) }}>{redesignPreview ? <UiIcon name="refresh"/> : '↻'} {refreshing ? 'Refreshing…' : 'Refresh'}</button><button className="text-button" onClick={() => void signOut()}>Sign out</button></div></header>
       {backend.mode === 'fixtures' && <div className="preview-bar"><span><strong>Demo workspace</strong> · Invented records only</span><details className="demo-tools"><summary>Demo tools</summary><div><label>Test identity <select aria-label="Preview identity" value={previewOwner} onChange={e => preview(e.target.value as 'one' | 'two')}><option value="one">Alex</option><option value="two">Sam</option></select></label><label>State <select aria-label="Preview state" value={previewState} onChange={e => preview(previewOwner, e.target.value as FixtureState)}>{['ready','empty','partial','stale','reconnect','denied','error'].map(s => <option key={s}>{s}</option>)}</select></label></div></details></div>}
       <main id="main-content">
         {!online ? <State title="You’re offline" text="Your training data requires a connection. Detailed records are not stored for offline use."/> : status === 'loading' ? <State title="Opening your workspace…" text="Checking access and loading your records."/> : status === 'signed-out' ? <div className="welcome"><span className="eyebrow">A CLEARER VIEW OF YOUR TRAINING</span><h1>Your training,<br/><em>in perspective.</em></h1><p>A private home for your workout history.<br/>See what you recorded, where it came from,<br/>and how current it is.</p><div className="login-panel"><h2>{backend.mode === 'fixtures' ? 'Explore the workspace' : 'Welcome back'}</h2><p>{backend.mode === 'fixtures' ? 'Try the dashboard with two independent synthetic identities. No account or tracker connection needed.' : 'Sign in with your invited account to continue.'}</p>{backend.mode === 'fixtures' ? <button className="primary" onClick={() => preview()}>Open demo workspace <span aria-hidden="true">↗</span></button> : <><button className="primary" onClick={() => void login('google')}>Continue with Google</button><button className="secondary" onClick={() => void login('azure')}>Continue with Microsoft</button></>}<small>{backend.mode === 'fixtures' ? 'Nothing you see here is real health data.' : 'Access is limited to invited, verified identities.'}</small></div></div> : status === 'denied' ? <State title="Access not granted" text="This account does not have access to the workspace. Sign out and use an invited account."/> : status === 'error' ? <State title="We couldn’t open your workspace" text="Your records have been cleared from this screen. Check your connection and try again."><button className="primary" onClick={() => setRevision(n => n + 1)}>Try again</button></State> : snapshot ? <Dashboard redesignPreview={redesignPreview} loadHealthDay={backend.loadHealthDay} key={snapshot.profile.user_id} snapshot={snapshot} view={view} navigate={navigate} demo={backend.mode === 'fixtures'} connectHevy={backend.connectHevy ? () => void connectHevy() : undefined} connecting={connecting} importHevy={backend.importHevy ? () => void importHevy() : undefined} reload={() => setRevision(n => n + 1)}/> : null}

@@ -1,5 +1,7 @@
 import Foundation
 import SwiftUI
+import UIKit
+import HealthKit
 import Supabase
 import HealthSyncCore
 
@@ -12,6 +14,10 @@ import HealthSyncCore
     @Published var lastAcknowledgment: Date?
     private let protected = ProtectedStore()
     private let reader = HealthReader()
+    private var observers: [HKObserverQuery] = []
+    private var lastAutomaticAttempt: Date?
+    private var needsRestore = true
+    @Published private(set) var backgroundRegistered = false
     private var client: SupabaseClient?
     var cockpitURL: URL? { baseURL }
     private var baseURL: URL?
@@ -35,7 +41,7 @@ import HealthSyncCore
         baseURL = url; publicKey = key
         client = SupabaseClient(supabaseURL: url, supabaseKey: key, options: .init(auth: .init(storage: protected, flowType: .pkce)))
         busy = true
-        Task { await restore(); busy = false }
+        Task { if UIApplication.shared.isProtectedDataAvailable { await restore(); needsRestore = false }; busy = false; await automaticSync() }
     }
     private func restore() async {
         do {
@@ -56,17 +62,67 @@ import HealthSyncCore
             else { try protected.remove(key: stateKey); state = nil }
         }
         owner = id; signedIn = true; paired = state != nil
-        status = paired ? "Ready for foreground sync. Coverage is not yet verified." : "Signed in. Pair this phone explicitly before uploading."
+        status = paired ? "Ready for automatic sync. Coverage is not yet verified." : "Signed in. Pair this phone explicitly before uploading."
+    }
+    func installObservers() {
+        guard observers.isEmpty, HKHealthStore.isHealthDataAvailable() else { return }
+        observers = HealthMetric.allCases.map { metric in
+            let query = HKObserverQuery(sampleType: reader.type(metric), predicate: nil) { [weak self] _, completion, error in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard error == nil, let self else { return }
+                    // A concurrent pass owns the journal. Allow a short wait for it,
+                    // then leave the durable anchor for the next available pass.
+                    let deadline = Date().addingTimeInterval(5)
+                    while self.busy && Date() < deadline {
+                        try? await Task.sleep(for: .milliseconds(200))
+                    }
+                    await self.automaticSync(metric: metric)
+                }
+            }
+            reader.store.execute(query)
+            return query
+        }
+    }
+    private func registerBackgroundDelivery() async {
+        guard !backgroundRegistered, paired else { return }
+        var registered = true
+        for metric in HealthMetric.allCases {
+            do { try await reader.store.enableBackgroundDelivery(for: reader.type(metric), frequency: .hourly) }
+            catch { registered = false }
+        }
+        backgroundRegistered = registered
+        if !registered { status = "Automatic foreground sync is available. iOS background registration could not be completed." }
+    }
+    private func disableBackgroundDelivery() async {
+        backgroundRegistered = false
+        for metric in HealthMetric.allCases {
+            try? await reader.store.disableBackgroundDelivery(for: reader.type(metric))
+        }
+    }
+    func automaticSync(metric: HealthMetric? = nil) async {
+        guard !busy, UIApplication.shared.isProtectedDataAvailable else { return }
+        if needsRestore {
+            busy = true
+            await restore()
+            needsRestore = false
+            busy = false
+        }
+        guard paired, signedIn, !busy else { return }
+        if metric == nil, let lastAutomaticAttempt, Date().timeIntervalSince(lastAutomaticAttempt) < 60 { return }
+        lastAutomaticAttempt = Date()
+        let foreground = UIApplication.shared.applicationState == .active
+        await syncNow(metrics: metric.map { [$0] } ?? HealthMetric.allCases, budget: foreground ? 120 : 20)
     }
     func signIn() async { await operation {
         guard let client = self.client else { throw Failure.configuration }
         let session = try await client.auth.signInWithOAuth(provider: .google, redirectTo: URL(string: "performance-tracker://auth/callback")!)
         try await self.establishOwner(session.user.id)
-    } }
+    }; await automaticSync() }
     func requestHealthAccess() async { await operation {
         try await self.reader.requestReadAccess()
         self.status = "Read access requested. Apple does not reveal denied reads. If you changed readable types, sign out and explicitly re-pair to rescan retained history."
-    } }
+    }; await automaticSync() }
     func inspectCoverage() async { await operation {
         // Local-only inspection. No measurements, labels or query errors are logged or uploaded.
         let cutoff = Date().addingTimeInterval(-90 * 86400)
@@ -85,15 +141,16 @@ import HealthSyncCore
         guard result.schema_version == "apple-health.v1", result.data.device_id == device else { throw Failure.invalidResponse }
         let journal = SyncJournal(owner: owner, device: device, generation: result.data.generation)
         let state = PairedState(owner: owner, pairing: result.data, journal: journal)
-        try self.save(state); self.paired = true; self.status = "Phone paired. Sync now imports the fixed 90-day window and retains later history."
-    } }
-    func syncNow() async { await operation {
+        try self.save(state); self.paired = true; self.status = "Phone paired. Automatic sync imports the fixed 90-day window and retains later history."
+    }; await automaticSync() }
+    func syncNow(metrics: [HealthMetric] = HealthMetric.allCases, budget: TimeInterval = 120) async { await operation {
+        await self.registerBackgroundDelivery()
         guard var current = self.state, let owner = self.owner, current.owner == owner else { throw Failure.authentication }
         let cutoff = try self.cutoff(current.pairing.backfill_start_at)
         var acknowledged = false; var unreadable = false
-        let deadline = Date().addingTimeInterval(120)
-        for metric in HealthMetric.allCases {
-            // Bounded foreground work. A later tap resumes safely; never claim full backfill.
+        let deadline = Date().addingTimeInterval(budget)
+        for metric in metrics {
+            // Bounded work. The next automatic pass resumes the durable journal.
             for _ in 0..<200 {
                 if Date() >= deadline { break }
                 var more = true
@@ -118,18 +175,20 @@ import HealthSyncCore
                 if !more { break }
             }
         }
-        self.status = unreadable ? "Some streams are unreadable and were not advanced. Other acknowledged batches are saved; coverage remains partial." : acknowledged ? "Foreground pass saved to your cockpit. Coverage remains partial; tap Sync now again to continue a large history. Reload the cockpit to view your readings." : "No new acknowledgment. Retry sync when reads are available."
+        self.status = unreadable ? "Some streams are unreadable and were not advanced. Other acknowledged batches are saved; coverage remains partial." : acknowledged ? "Sync saved to your cockpit. Coverage remains partial. Automatic sync will continue when the phone is available." : "No new acknowledgment. Retry sync when reads are available."
     } }
     func disconnect() async { await operation {
         let _: Envelope<Bool> = try await self.send("disconnect", body: Data("{}".utf8))
         try self.protected.remove(key: self.stateKey); self.state = nil; self.paired = false
+        await self.disableBackgroundDelivery()
         self.coverage = [:]; self.lastAcknowledgment = nil
         self.status = "Hub copy removed and phone authorization revoked. Original Apple Health/Huawei records are unchanged."
     } }
     func signOut() async { await operation {
         // Sign-out clears local pending copies; explicit disconnect removes server copies.
         try self.protected.remove(key: self.stateKey)
-        self.state = nil; self.owner = nil; self.signedIn = false; self.paired = false
+        self.needsRestore = false; self.state = nil; self.owner = nil; self.signedIn = false; self.paired = false
+        await self.disableBackgroundDelivery()
         self.coverage = [:]; self.lastAcknowledgment = nil
         try await self.client?.auth.signOut(scope: .local)
         self.status = "Signed out. Hub copies remain until an explicit disconnect/delete."

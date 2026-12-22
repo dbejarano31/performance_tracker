@@ -5,6 +5,7 @@ import { createSupabaseBackend } from './lib/backend'
 import { createFixtureBackend } from './lib/fixtures'
 import './styles.css'
 import './athlete.css'
+import './glass.css'
 
 const mode = import.meta.env.VITE_DATA_MODE ?? 'fixtures'
 const url = import.meta.env.VITE_SUPABASE_URL

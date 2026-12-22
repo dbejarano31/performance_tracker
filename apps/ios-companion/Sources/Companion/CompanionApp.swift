@@ -1,11 +1,37 @@
 import SwiftUI
+import UIKit
 import HealthSyncCore
 
+@MainActor final class CompanionDelegate: NSObject, UIApplicationDelegate {
+    let model = CompanionModel()
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        model.installObservers()
+        return true
+    }
+}
+
 @main struct CompanionApp: App {
-    @StateObject private var model = CompanionModel()
-    @State private var confirmDisconnect = false
+    @UIApplicationDelegateAdaptor(CompanionDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var scenePhase
+    private var model: CompanionModel { delegate.model }
     var body: some Scene {
         WindowGroup {
+            CompanionView(model: model)
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        await model.automaticSync()
+                        do { try await Task.sleep(for: .seconds(60)) } catch { break }
+                    }
+                }
+        }
+    }
+}
+
+private struct CompanionView: View {
+    @ObservedObject var model: CompanionModel
+    @State private var confirmDisconnect = false
+    var body: some View {
             NavigationStack {
                 Form {
                     Section("Connection") {
@@ -29,8 +55,9 @@ import HealthSyncCore
                     if model.paired {
                         Section("Upload to your private hub") {
                             Button("Sync now") { Task { await model.syncNow() } }
+                            Text(model.backgroundRegistered ? "Background updates registered" : "Background updates pending").font(.footnote)
                             if let date = model.lastAcknowledgment { Text("Last server acknowledgment: \(date.formatted())").font(.footnote) }
-                            Text("The initial window is 90 days. Later history accumulates. An empty read does not prove no activity or denied access. Foreground sync is required in this first build.").font(.footnote)
+                            Text("The initial window is 90 days. Later history accumulates. An empty read does not prove no activity or denied access. Sync runs automatically when the app opens and when iOS delivers Health updates. Locked reads or network failures retry when available.").font(.footnote)
                         }
                     }
                     if model.signedIn {
@@ -47,6 +74,5 @@ import HealthSyncCore
                 }
                 .overlay { if model.busy { VStack(spacing: 12) { ProgressView(); Text(model.status).font(.footnote).multilineTextAlignment(.center) }.padding().frame(maxWidth: 300).background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12)) } }
             }
-        }
     }
 }

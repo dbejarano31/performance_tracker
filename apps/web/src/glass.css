@@ -1,0 +1,202 @@
+/* T2 visual treatment. The landscape is a bundled decorative pattern. */
+.app-layout {
+  --bg: #102b28;
+  --surface: #16352fba;
+  --surface-soft: #102e2a99;
+  --line: #e2f5e029;
+  --text: #f0f7ef;
+  --muted: #c1d1c6;
+  --accent: #d3efb1;
+  --accent-soft: #c6e8ac1c;
+  --warning: #f2d6a4;
+  --border: var(--line);
+  --text-secondary: var(--muted);
+  --text-muted: var(--muted);
+  --surface-inset: var(--surface-soft);
+  --surface-raised: #a4cbb22b;
+  --training: #c6e9ae;
+  --glass-fill: linear-gradient(135deg, #d5efdc12, #16382f55), var(--surface);
+  color-scheme: dark;
+  color: var(--text);
+  background: transparent;
+  isolation: isolate;
+}
+.app-layout::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(100deg, #09241e99, #0d292e44 65%, #0d292e66), url('./assets/forest-glass.svg') center / cover;
+}
+:root[data-theme=light] .app-layout:not(.athlete-app) {
+  --bg: #e5eee2;
+  --surface: #eef5e5c9;
+  --surface-soft: #e2eddfb3;
+  --text: #183b30;
+  --muted: #3e5b4b;
+  --accent: #315d25;
+  --accent-soft: #406c2020;
+  --line: #305c4033;
+  --warning: #704b16;
+}
+.app-layout :is(.panel, .stat, .summary-card, .login-panel, .health-card) {
+  background: var(--glass-fill);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: inset 0 1px 0 #f1ffe521, inset 1px 0 0 #e7ffe20a, 0 14px 40px #001c1826;
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+}
+.app-layout .sidebar {
+  background: linear-gradient(160deg, #d1efd510, #14332bd9);
+  border-color: var(--line);
+  backdrop-filter: blur(30px) saturate(130%);
+  -webkit-backdrop-filter: blur(30px) saturate(130%);
+  z-index: 20;
+}
+:root[data-theme=light] .app-layout:not(.athlete-app) .sidebar { background: #e9f2dfdb; }
+.app-layout .workspace { min-width: 0; }
+.app-layout .topbar {
+  background: #14332b45;
+  border-bottom: 1px solid var(--line);
+  height: auto;
+  min-height: 76px;
+  padding-block: 12px;
+}
+.workspace-heading { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.app-layout .sidebar-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 #ffffff18;
+}
+.app-layout .sidebar-toggle:hover { background: var(--accent-soft); }
+.app-layout :is(button, a, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.app-layout .preview-bar { background: var(--surface-soft); border-color: var(--line); }
+.app-layout :is(.segmented, .notice, .status-badge) { border-radius: 14px; }
+.app-layout .segmented button { border-radius: 10px; min-height: 36px; }
+.app-layout .segmented button[aria-pressed=true] { background: var(--accent-soft); box-shadow: inset 0 1px 0 #ffffff20; color: var(--text); }
+.app-layout :is(select, input:not([type=checkbox])) { border-radius: 10px; }
+.app-layout select option { background: var(--bg); color: var(--text); }
+.app-layout .primary { border-radius: 12px; }
+.app-layout .secondary { border-radius: 12px; }
+.app-layout nav a { border-radius: 12px; }
+.app-layout nav a[aria-current=page] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 1px 0 #ffffff16; }
+.app-layout .brand-mark { background: var(--accent); color: var(--bg); border-radius: 14px; }
+.app-layout .welcome h1 { font-weight: 500; letter-spacing: -2px; }
+.app-layout .welcome > p { color: var(--text); }
+/* Opaque fallback keeps record labels legible without backdrop filtering. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-layout { --surface: #1d3c34; --surface-soft: #18352f; }
+  :root[data-theme=light] .app-layout:not(.athlete-app) { --surface: #eef5e5; --surface-soft: #e2eddf; }
+}
+@media (max-width: 767px) {
+  .app-layout { display: block; }
+  .app-layout .topbar { flex-wrap: wrap; padding: 12px 16px; gap: 8px; }
+  .app-layout .workspace-heading { width: 100%; }
+  .app-layout .workspace-heading .breadcrumb { max-width: none; flex-basis: auto; font-size: 11px; }
+  .app-layout .identity { width: 100%; }
+  .app-layout :is(.panel, .stat, .summary-card, .login-panel, .health-card) { border-radius: 18px; }
+  .app-layout .sidebar-bottom { position: static; padding: 12px 0; }
+  .athlete-app.sidebar-closed .workspace { padding-bottom: 0; }
+}
+:root[data-theme=light] .app-layout:not(.athlete-app)::before {
+  background: linear-gradient(110deg, #e6efdfbd, #e0eadb88), url('./assets/forest-glass.svg') center / cover;
+}
+:root[data-theme=light] .app-layout:not(.athlete-app) .topbar { background: #e4efdd70; }
+
+/* A quiet three-line control stays in the rail as the panel expands. */
+.app-layout { --sidebar-width: 248px; }
+.app-layout .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--sidebar-width);
+  padding: 72px 16px 24px;
+  display: flex;
+  border-right: 1px solid var(--line);
+  border-bottom: 0;
+}
+.app-layout .sidebar-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.app-layout .sidebar-content[hidden] { display: none; }
+.app-layout .sidebar-toggle {
+  position: absolute;
+  top: 16px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.app-layout .sidebar-toggle:hover { color: var(--text); background: var(--accent-soft); }
+.app-layout .workspace { margin-left: var(--sidebar-width); width: calc(100% - var(--sidebar-width)); }
+.app-layout.sidebar-closed { --sidebar-width: 56px; }
+.app-layout.sidebar-closed .sidebar { padding-inline: 0; background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-theme=light] .app-layout.sidebar-closed:not(.athlete-app) .sidebar { background: transparent; }
+.app-layout .sidebar .brand { display: flex; padding-inline: 8px; justify-content: flex-start; }
+.app-layout .sidebar .brand-name { display: block; }
+.app-layout .sidebar .nav-label { display: block; }
+.app-layout .sidebar nav { display: grid; margin-top: 16px; gap: 7px; flex: initial; }
+.app-layout .sidebar nav a { width: auto; min-height: 44px; flex-direction: row; justify-content: flex-start; padding: 12px; gap: 12px; margin: 0; font-size: 12px; }
+.app-layout .sidebar nav .nav-text { width: auto; }
+.app-layout .sidebar-bottom { margin-top: auto; }
+@media (max-width: 767px) {
+  .app-layout { --sidebar-width: 224px; }
+  .app-layout .sidebar { position: fixed; width: var(--sidebar-width); padding: 72px 12px 20px; }
+  .app-layout .workspace { margin-left: 0; width: 100%; padding-bottom: 0; }
+  .app-layout .workspace-heading { min-height: 44px; padding-left: 44px; }
+  .app-layout .sidebar { width: min(288px, calc(100vw - 48px)); padding-top: max(76px, calc(env(safe-area-inset-top) + 60px)); }
+  .app-layout.sidebar-closed .sidebar { width: 0; border: 0; padding: 0; }
+  .app-layout .sidebar-toggle { top: max(12px, env(safe-area-inset-top)); right: 12px; }
+  .app-layout.sidebar-closed .sidebar-toggle { left: 12px; right: auto; }
+  .app-layout .sidebar-backdrop { position: fixed; inset: 0; z-index: 19; border: 0; padding: 0; background: #051b1880; touch-action: none; }
+  .app-layout .topbar { padding-top: max(12px, env(safe-area-inset-top)); }
+  .app-layout main { padding-inline: 16px; }
+  .app-layout .page-heading { flex-wrap: wrap; gap: 12px; }
+  .app-layout .page-heading > div { min-width: 0; }
+  .app-layout .page-heading h1 { font-size: clamp(24px, 7vw, 29px); }
+  .app-layout .status-badge { white-space: normal; }
+  .app-layout .sidebar nav a { min-height: 48px; font-size: 14px; }
+  .app-layout .sidebar-content { padding-bottom: env(safe-area-inset-bottom); }
+
+  .app-layout .sidebar-bottom { display: block; font-size: 11px; }
+  .app-layout .sidebar .sidebar-connections { display: block; }
+  .app-layout .sidebar .brand { display: flex; }
+  .app-layout .sidebar .theme-control select { width: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-layout .sidebar { transition: width 220ms ease; }
+  .app-layout .workspace { transition: margin-left 220ms ease, width 220ms ease; }
+}
+/* Measure cards foreground today's reading and the chart, with notes on demand. */
+.app-layout .health-dashboard { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.app-layout :is(.health-card, .training-totals) .kpi-day { margin-top: 16px; font-size: 10px; letter-spacing: 0; color: var(--muted); }
+.app-layout .trend-chart { display: flex; gap: 10px; margin-top: 12px; }
+.app-layout .trend-y-axis { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 25px; max-width: 88px; font-size: 9px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.app-layout .trend-plot { flex: 1; min-width: 0; }
+.app-layout .trend-overview { height: 88px; margin: 0; }
+.app-layout .trend-x-axis { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; color: var(--muted); font-size: 9px; }
+.app-layout :is(.metric-details, .trend-exact-values) { font-size: 10px; color: var(--muted); }
+.app-layout :is(.metric-details, .trend-exact-values) > summary { cursor: pointer; min-height: 32px; align-content: center; width: fit-content; }
+.app-layout .metric-details p { margin: 8px 0; min-height: 0; }
+.app-layout .trend-exact-values .trend-values { padding-top: 8px; }
+.app-layout .metric-status { margin: 4px 0; font-size: 10px; color: var(--warning); }
+.app-layout .metric-unavailable { font-size: 11px; color: var(--muted); margin: 8px 0; }
+.app-layout .metric-latest { color: var(--muted); font-size: 11px; margin: 4px 0; }

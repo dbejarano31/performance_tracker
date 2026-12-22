@@ -61,3 +61,15 @@ A signed update was built with the existing team/profile and installed on the co
 Final private-boundary check also passes with pagination headers preserved and an overnight synthetic sleep interval whose awake segment is before local midnight. The daily reader fetches those earlier awake intervals before calculating the selected wake date. The final combined `npm run cockpit` launcher is running, and the updated signed companion is installed. Actual user measurement values were neither inspected nor logged during validation.
 
 12 December display/refresh follow-up: aggregate-only diagnostics confirm imported rows and acknowledged streams for all four metrics. Imported date coverage differs by metric; blank newer dates are not a failed database import. Source-selection prompts and per-card latest-date shortcuts now make this visible. Periodic/focus security rechecks preserve the dashboard and chosen date in place, with regression coverage confirming that revoked access still clears it. No measurements or identifying source names were selected for diagnosis.
+
+### Automatic sync (AH3)
+
+The companion now registers HealthKit observers at launch and requests hourly
+background delivery for the four existing read types after authenticated pairing.
+It attempts sync after restore, sign-in/pairing and while active at one-minute
+intervals. Notifications request a bounded per-metric pass. The same durable
+journal and acknowledged anchor are used for automatic and manual passes.
+Sign-out/disconnect disable background delivery; unavailable protected storage
+or HealthKit reads defer work. The dashboard already loads on login/focus and
+periodically while open. Actual iOS background cadence, locked-device delivery,
+and Huawei writer freshness remain device proof items.
