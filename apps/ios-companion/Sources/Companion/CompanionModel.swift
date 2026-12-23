@@ -11,6 +11,8 @@ import HealthSyncCore
     @Published var paired = false
     @Published var busy = false
     @Published var coverage: [String: String] = [:]
+    @Published var historyCoverage: [String: String] = [:]
+    private var lastHistoryCheck: [HealthMetric: Date] = [:]
     @Published var lastAcknowledgment: Date?
     private let protected = ProtectedStore()
     private let reader = HealthReader()
@@ -64,6 +66,22 @@ import HealthSyncCore
         owner = id; signedIn = true; paired = state != nil
         status = paired ? "Ready for automatic sync. Coverage is not yet verified." : "Signed in. Pair this phone explicitly before uploading."
     }
+    func dashboardToken() async -> String? {
+        guard signedIn, let client, let owner,
+              let session = try? await client.auth.session, session.user.id == owner else { return nil }
+        return session.accessToken
+    }
+    func sourcePreferences() -> String {
+        guard let owner, let data = try? protected.retrieve(key: "sources-" + owner.uuidString),
+              let value = String(data: data, encoding: .utf8) else { return "{}" }
+        return value
+    }
+    func saveSourcePreferences(_ value: String) throws {
+        guard let owner, signedIn, value.utf8.count <= 4096,
+              let settings = try JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: String],
+              settings.keys.allSatisfy({ key in HealthMetric.allCases.contains { $0.rawValue == key } }) else { throw Failure.invalidResponse }
+        try protected.store(key: "sources-" + owner.uuidString, value: Data(value.utf8))
+    }
     func installObservers() {
         guard observers.isEmpty, HKHealthStore.isHealthDataAvailable() else { return }
         observers = HealthMetric.allCases.map { metric in
@@ -109,8 +127,10 @@ import HealthSyncCore
             busy = false
         }
         guard paired, signedIn, !busy else { return }
-        if metric == nil, let lastAutomaticAttempt, Date().timeIntervalSince(lastAutomaticAttempt) < 60 { return }
-        lastAutomaticAttempt = Date()
+        if metric == nil {
+            if let lastAutomaticAttempt, Date().timeIntervalSince(lastAutomaticAttempt) < 60 { return }
+            lastAutomaticAttempt = Date()
+        }
         let foreground = UIApplication.shared.applicationState == .active
         await syncNow(metrics: metric.map { [$0] } ?? HealthMetric.allCases, budget: foreground ? 120 : 20)
     }
@@ -123,18 +143,8 @@ import HealthSyncCore
         try await self.reader.requestReadAccess()
         self.status = "Read access requested. Apple does not reveal denied reads. If you changed readable types, sign out and explicitly re-pair to rescan retained history."
     }; await automaticSync() }
-    func inspectCoverage() async { await operation {
-        // Local-only inspection. No measurements, labels or query errors are logged or uploaded.
-        let cutoff = Date().addingTimeInterval(-90 * 86400)
-        for metric in HealthMetric.allCases {
-            do {
-                let page = try await self.reader.read(metric, anchor: nil, cutoff: cutoff)
-                self.coverage[metric.rawValue] = page.changes.isEmpty ? "No readable records observed; absence/denial cannot be distinguished." : "Readable records observed. Writers: " + page.sources.joined(separator: ", ") + ". History and upstream corrections still need verification."
-            } catch { self.coverage[metric.rawValue] = "Read unavailable. Unlock the phone and retry; no absence or deletion inferred." }
-        }
-        self.status = "Local coverage check complete. No upload performed."
-    } }
     func pair() async { await operation {
+        try await self.reader.requestReadAccess()
         guard let owner = self.owner, self.state == nil else { throw Failure.authentication }
         let device = UUID()
         let result: Envelope<Pairing> = try await self.send("pair", body: try JSONSerialization.data(withJSONObject: ["device_id": device.uuidString]))
@@ -148,6 +158,7 @@ import HealthSyncCore
         guard var current = self.state, let owner = self.owner, current.owner == owner else { throw Failure.authentication }
         let cutoff = try self.cutoff(current.pairing.backfill_start_at)
         var acknowledged = false; var unreadable = false
+        var completedMetrics = Set<HealthMetric>()
         let deadline = Date().addingTimeInterval(budget)
         for metric in metrics {
             // Bounded work. The next automatic pass resumes the durable journal.
@@ -172,7 +183,49 @@ import HealthSyncCore
                 try current.journal.acknowledge(owner: owner, metric: metric, acknowledgment: result.data)
                 try self.save(current); self.lastAcknowledgment = Date(); acknowledged = true
                 self.status = "Syncing \(metric.rawValue.replacingOccurrences(of: "_", with: " "))… acknowledged page \(current.journal.stream(metric).sequence)."
-                if !more { break }
+                if !more {
+                    if try current.journal.finishHistoryRecovery(owner: owner, metric: metric) { try self.save(current) }
+                    else { completedMetrics.insert(metric) }
+                    break
+                }
+            }
+        }
+        if UIApplication.shared.applicationState == .active {
+            for metric in metrics {
+                do {
+                    let latest = try await self.reader.latestReadableDate(metric)
+                    self.coverage[metric.rawValue] = latest.map { "Latest readable on this phone: " + $0.formatted() } ?? "No readable records observed; access or upstream data may be unavailable."
+                } catch {
+                    self.coverage[metric.rawValue] = "HealthKit read unavailable."
+                }
+            }
+        }
+        if UIApplication.shared.applicationState == .active {
+            for metric in completedMetrics where metric == .steps || metric == .active_energy {
+                if let last = self.lastHistoryCheck[metric], Date().timeIntervalSince(last) < 3600 { continue }
+                do {
+                    let starts = try await self.reader.historyStarts(metric, cutoff: cutoff)
+                    guard let client = self.client, try await client.auth.session.user.id == owner else { continue }
+                    struct ExistingSample: Decodable { let id: UUID }
+                    var missing = false
+                    var lines: [String] = []
+                    for start in starts {
+                        let found: [ExistingSample] = try await client.from("apple_health_samples").select("id")
+                            .eq("connection_id", value: current.pairing.connection_id.uuidString)
+                            .eq("metric", value: metric.rawValue)
+                            .eq("source_id", value: start.sampleID.uuidString).limit(1).execute().value
+                        if found.isEmpty { missing = true }
+                        lines.append(start.sourceName + " · earliest readable: " + start.date.formatted(date: .abbreviated, time: .omitted))
+                    }
+                    if missing, try current.journal.recoverHistory(owner: owner, metric: metric, now: Date()) {
+                        try self.save(current)
+                        lines.append("Earlier readable records are being recovered automatically.")
+                    }
+                    self.historyCoverage[metric.rawValue] = lines.isEmpty ? "No readable history observed within the import window." : lines.joined(separator: "\n")
+                    self.lastHistoryCheck[metric] = Date()
+                } catch {
+                    self.historyCoverage[metric.rawValue] = "History check unavailable; automatic sync will retry."
+                }
             }
         }
         self.status = unreadable ? "Some streams are unreadable and were not advanced. Other acknowledged batches are saved; coverage remains partial." : acknowledged ? "Sync saved to your cockpit. Coverage remains partial. Automatic sync will continue when the phone is available." : "No new acknowledgment. Retry sync when reads are available."
@@ -181,7 +234,7 @@ import HealthSyncCore
         let _: Envelope<Bool> = try await self.send("disconnect", body: Data("{}".utf8))
         try self.protected.remove(key: self.stateKey); self.state = nil; self.paired = false
         await self.disableBackgroundDelivery()
-        self.coverage = [:]; self.lastAcknowledgment = nil
+        self.coverage = [:]; self.historyCoverage = [:]; self.lastHistoryCheck = [:]; self.lastAcknowledgment = nil
         self.status = "Hub copy removed and phone authorization revoked. Original Apple Health/Huawei records are unchanged."
     } }
     func signOut() async { await operation {
@@ -189,7 +242,7 @@ import HealthSyncCore
         try self.protected.remove(key: self.stateKey)
         self.needsRestore = false; self.state = nil; self.owner = nil; self.signedIn = false; self.paired = false
         await self.disableBackgroundDelivery()
-        self.coverage = [:]; self.lastAcknowledgment = nil
+        self.coverage = [:]; self.historyCoverage = [:]; self.lastHistoryCheck = [:]; self.lastAcknowledgment = nil
         try await self.client?.auth.signOut(scope: .local)
         self.status = "Signed out. Hub copies remain until an explicit disconnect/delete."
     } }

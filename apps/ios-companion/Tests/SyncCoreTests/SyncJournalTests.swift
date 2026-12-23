@@ -41,6 +41,23 @@ final class SyncJournalTests: XCTestCase {
         XCTAssertTrue(object["previous_checkpoint"] is NSNull)
         XCTAssertEqual((object["changes"] as? [[String: Any]])?.first?.count, 2)
     }
+    func testHistoricalRecoveryPreservesServerSequenceAndThrottlesRescan() throws {
+        let owner = UUID(); var journal = SyncJournal(owner: owner, device: UUID(), generation: 1)
+        let first = try journal.enqueue(owner: owner, metric: .steps, changes: [], nextAnchor: Data([1]))
+        XCTAssertThrowsError(try journal.recoverHistory(owner: owner, metric: .steps, now: Date()))
+        try journal.acknowledge(owner: owner, metric: .steps, acknowledgment: .init(batchID: first.batch_id, checkpoint: first.checkpoint, sequence: 1))
+        let now = Date()
+        XCTAssertTrue(try journal.recoverHistory(owner: owner, metric: .steps, now: now))
+        XCTAssertNil(journal.stream(.steps).anchor)
+        let next = try journal.enqueue(owner: owner, metric: .steps, changes: [], nextAnchor: Data([2]))
+        XCTAssertEqual(next.sequence, 2)
+        XCTAssertEqual(next.previous_checkpoint, first.checkpoint)
+        try journal.acknowledge(owner: owner, metric: .steps, acknowledgment: .init(batchID: next.batch_id, checkpoint: next.checkpoint, sequence: 2))
+        XCTAssertTrue(try journal.finishHistoryRecovery(owner: owner, metric: .steps))
+        XCTAssertEqual(journal.stream(.steps).anchor, Data([1]))
+        XCTAssertEqual(journal.stream(.steps).sequence, 2)
+        XCTAssertFalse(try journal.recoverHistory(owner: owner, metric: .steps, now: now))
+    }
     func testBoundedBatch() throws {
         let owner = UUID(); var journal = SyncJournal(owner: owner, device: UUID(), generation: 1)
         XCTAssertThrowsError(try journal.enqueue(owner: owner, metric: .steps, changes: Array(repeating: .init(deleting: UUID()), count: 101), nextAnchor: Data()))

@@ -217,3 +217,17 @@ axes. Daily values and Details expand for exact observations, provenance, covera
 and metric definitions. Missing-reading reasons and compact partial/stale notices
 remain visible. This replaces the earlier always-visible daily value strip; metric
 calculations, units, source choices and missing-data behavior are unchanged.
+
+### Activity cockpit refinement (T2/T5/T6)
+
+Recorded workouts use the month calendar for intervals under 90 days and a Monday-aligned daily activity heat map for 90–366 days. Each date still opens its workout records. Empty cells preserve incomplete coverage. External-load volume uses recorded training days only, with missing classifications left as gaps. Workout time retains its calendar-date trend. The latest recorded training day and last successful Hevy check remain visible.
+
+The local Hevy worker now recovers up to ten missing exercise-template types per lease, prioritizing recently used templates. A page missing metadata preserves an existing verified provider type. The scheduler continues these bounded reads after the initial scan completes, and retries unavailable types after a day. No load or volume is inferred from exercise names.
+
+For steps and active energy, Automatic selects the writer and latest date with a usable source-specific daily total. One writer is used for the entire trend, and the active choice is shown on the card. An explicit source choice in Connections overrides Automatic. Sleep and resting-heart-rate source selection remain unchanged; overlapping or midnight-spanning quantities remain unavailable.
+
+### Aggregate-only cockpit
+
+The cockpit shows the calendar/heat map, current recorded-day metrics and selected-period trends. The recent-sessions card displays an aggregate count and links to the official Hevy profile externally; the app no longer exposes workout-history or individual workout detail routes. The normalized backend records remain necessary for shared calculations and future authorized agent queries. Connection status, coverage, selected writers, received timestamps and training metric settings are in Connections.
+
+The 90-day activity view reads prioritized current dates and then up to seven days per range request, with bounded pagination and enrollment checks. Within one signed-in dashboard, daily reads are reused in memory across range/view changes until a batch with sample changes increments the health stream's data revision. Empty acknowledgments retain the revision. The shared metric definitions and sleep/midnight overlap handling apply to each returned day. Owner changes discard all in-memory data. No detailed records are stored in browser caches.

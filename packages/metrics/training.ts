@@ -10,8 +10,16 @@ export type Volume = {
 const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
 const unique = (workouts: Workout[]) => [...new Map(workouts.map(w => [w.id, w])).values()]
 
+// Reusing formatters avoids creating one for every sample in a long health range.
+const dayFormatters = new Map<string, Intl.DateTimeFormat>()
 export function localDay(instant: string, timezone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(instant))
+  let formatter = dayFormatters.get(timezone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    if (dayFormatters.size >= 8) dayFormatters.clear()
+    dayFormatters.set(timezone, formatter)
+  }
+  const parts = formatter.formatToParts(new Date(instant))
   const get = (type: string) => parts.find(part => part.type === type)!.value
   return `${get('year')}-${get('month')}-${get('day')}`
 }

@@ -1,7 +1,7 @@
 import { openTokens,sealTokens } from './hevy.ts'
 type Binding={user_id:string;connection_id:string;generation:number;lease_id:string;page:number;cutoff:string;ciphertext:string;expires_at:string;subject:string;known_ids:string[]}
 type Db={rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:unknown}>}
-type Options={db:Db;authenticate(token:string):Promise<string|null>;origin:string;enabled:boolean;clientId:string;clientSecret:string;encryptionKey:string;fetch:typeof fetch;defer(task:Promise<void>):void}
+type Options={db:Db;authenticate(token:string):Promise<string|null>;origin:string;enabled:boolean;clientId:string;clientSecret:string;encryptionKey:string;fetch:typeof fetch;defer(task:Promise<void>):void; scheduledOwners?(token:string):Promise<string[]|null>}
 type Obj=Record<string,unknown>
 export class ProviderFailure extends Error {
  constructor(public code='provider_unavailable',public purge=false,public reconnect=false,public retry=10){super(code)}
@@ -72,12 +72,15 @@ export function createHevySyncHandler(options:Options) {
    if(page.page!==b.page||!Number.isInteger(page.page_count)||Number(page.page_count)<0||Number(page.page_count)>100000)bad()
    const records=array(page.workouts,10).filter(w=>eligibleWorkout(w,b.cutoff,new Set(b.known_ids)))
    const metadata=new Map<string,Obj>()
-   const ids=[...new Set(records.flatMap(w=>array(object(w).exercises,200).map(e=>string(object(e).exercise_template_id,200))))].slice(0,10)
+   const missing = array(await rpc('hevy_pending_templates',args),10).map(id=>string(id,200))
+   const pageIds = records.flatMap(w=>array(object(w).exercises,200).map(e=>string(object(e).exercise_template_id,200)))
+   const ids=[...new Set([...missing,...pageIds])].slice(0,10)
    // Only documented workout/exercise reads. No routines, profile, body data or media.
    for(let i=0;i<ids.length;i+=3)await Promise.all(ids.slice(i,i+3).map(async id=>{
     const value=await read(`https://api.hevyapp.com/v1/exercise_templates/${encodeURIComponent(id)}`,access)
     if(value!==null){const t=object(value);if(t.id!==id||typeof t.type!=='string')bad();metadata.set(id,{type:t.type})}
    }))
+   if (ids.length && await rpc('hevy_apply_template_lookups',{...args,p_lookups:ids.map(id=>({id,type:metadata.get(id)?.type??null}))})!==true)return
    const workouts=records.map(w=>normalizeWorkout(w,metadata))
    await rpc('hevy_commit_page',{...args,p_page:b.page,p_complete:b.page>=Number(page.page_count),p_workouts:workouts})
   }catch(error){
@@ -89,6 +92,23 @@ export function createHevySyncHandler(options:Options) {
  }
  return async(request:Request)=>{
   const json=(data:unknown,status:number)=>Response.json(data,{status,headers})
+  const scheduler = request.headers.get('X-Local-Sync-Token')
+  if (scheduler) {
+   if (request.method !== 'POST' || !options.enabled || !options.scheduledOwners) return json({error:'access_not_granted'},403)
+   try {
+    const owners = await options.scheduledOwners(scheduler)
+    if (!owners) return json({error:'access_not_granted'},403)
+    options.defer((async () => {
+     for (const owner of owners) {
+      try {
+       const claim = object(await rpc('hevy_claim_sync',{p_user:owner}))
+       if (claim.status === 'claimed') await processPage(claim as unknown as Binding)
+      } catch { /* owner revoked or worker unavailable; next check retries */ }
+     }
+    })())
+    return json({status:'queued'},202)
+   } catch { return json({error:'import_unavailable'},503) }
+  }
   if(request.headers.get('Origin')!==new URL(options.origin).origin)return json({error:'origin_not_allowed'},403)
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'authorization, apikey, content-type'}})
   if(request.method!=='POST')return json({error:'method_not_allowed'},405)

@@ -10,6 +10,7 @@ loadBootstrap()
 const root = fileURLToPath(new URL('../',import.meta.url))
 let temporary
 let worker
+let syncTimer
 async function run(args,env) {
   const child = spawn('npx',['--yes','supabase@2.116.0',...args],{cwd:root,env,stdio:'ignore'})
   await new Promise((resolve,reject) => {
@@ -17,7 +18,7 @@ async function run(args,env) {
     child.on('exit',code=>code===0 ? resolve() : reject(new Error(`Supabase ${args[0]} failed (exit ${code}); check Docker and local configuration`)))
   })
 }
-async function cleanup() { worker?.kill('SIGTERM'); if(temporary) await rm(temporary,{recursive:true,force:true}) }
+async function cleanup() { clearInterval(syncTimer); worker?.kill('SIGTERM'); if(temporary) await rm(temporary,{recursive:true,force:true}) }
 try {
   const secrets = await readSecrets(['GCP-OAUTH-CLIENT-ID','GCP-OAUTH-CLIENT-SECRET','HEVY-CLIENT-ID','HEVY-CLIENT-SECRET'])
   console.log('Google and Hevy vault credentials available; values withheld.')
@@ -40,6 +41,7 @@ try {
   if(Buffer.from(key,'base64').length!==32) throw new Error('Invalid local provider encryption key')
   temporary = await mkdtemp(join(tmpdir(),'performance-tracker-functions-'))
   const settings = {
+    LOCAL_HEVY_SYNC_TOKEN:randomBytes(32).toString('hex'),
     APPLE_HEALTH_PAIRING_ENABLED:process.env.APPLE_HEALTH_PAIRING_ENABLED==='true' ? 'true' : 'false',
     APPLE_HEALTH_ENABLED:process.env.APPLE_HEALTH_ENABLED==='true' ? 'true' : 'false',
     HEVY_CLIENT_ID:secrets['HEVY-CLIENT-ID'],HEVY_CLIENT_SECRET:secrets['HEVY-CLIENT-SECRET'],
@@ -54,6 +56,17 @@ try {
   console.log('Apple Health foreground sync is '+(settings.APPLE_HEALTH_ENABLED==='true'?'enabled.':'disabled.'))
   console.log('Local stack ready. Starting Hevy functions; live exchange is '+(settings.HEVY_LIVE_ENABLED==='true' ? 'enabled.' : 'disabled pending permitted-use evidence.'))
   worker = spawn('npx',['--yes','supabase@2.116.0','functions','serve','--workdir',root,'--env-file',path],{cwd:root,env,stdio:'ignore'})
+  if (settings.HEVY_LIVE_ENABLED === 'true') {
+    const tick = async () => {
+      try {
+        await fetch('http://127.0.0.1:54321/functions/v1/hevy-sync', {
+          method:'POST',headers:{'X-Local-Sync-Token':settings.LOCAL_HEVY_SYNC_TOKEN},
+          signal:AbortSignal.timeout(10000),
+        })
+      } catch { /* The next timer retries when the local function is reachable. */ }
+    }
+    syncTimer = setInterval(tick, 30000)
+  }
   process.once('SIGINT',()=>{void cleanup().then(()=>process.exit(0))})
   process.once('SIGTERM',()=>{void cleanup().then(()=>process.exit(0))})
   await new Promise((resolve,reject)=>{

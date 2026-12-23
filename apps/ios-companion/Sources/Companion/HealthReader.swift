@@ -23,6 +23,45 @@ final class HealthReader {
         guard HKHealthStore.isHealthDataAvailable() else { throw Failure.unavailable }
         try await store.requestAuthorization(toShare: [], read: Set(HealthMetric.allCases.map { type($0) }))
     }
+    struct HistoryStart {
+        let sourceName: String
+        let date: Date
+        let sampleID: UUID
+    }
+    func historyStarts(_ metric: HealthMetric, cutoff: Date) async throws -> [HistoryStart] {
+        let window = HKQuery.predicateForSamples(withStart: cutoff, end: nil, options: [])
+        let sources: Set<HKSource> = try await withCheckedThrowingContinuation { continuation in
+            let query = HKSourceQuery(sampleType: type(metric), samplePredicate: window) { _, sources, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: sources ?? []) }
+            }
+            store.execute(query)
+        }
+        var result: [HistoryStart] = []
+        for source in sources.sorted(by: { $0.bundleIdentifier < $1.bundleIdentifier }).prefix(20) {
+            let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [window, HKQuery.predicateForObjects(from: source)])
+            let sample: HKSample? = try await withCheckedThrowingContinuation { continuation in
+                let query = HKSampleQuery(sampleType: type(metric), predicate: predicate, limit: 1,
+                    sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, samples, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else { continuation.resume(returning: samples?.first) }
+                }
+                store.execute(query)
+            }
+            if let sample { result.append(HistoryStart(sourceName: source.name, date: sample.startDate, sampleID: sample.uuid)) }
+        }
+        return result
+    }
+    func latestReadableDate(_ metric: HealthMetric) async throws -> Date? {
+        try await withCheckedThrowingContinuation { continuation in
+            let query = HKSampleQuery(sampleType: type(metric), predicate: nil, limit: 1,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]) { _, samples, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: samples?.first?.endDate) }
+            }
+            store.execute(query)
+        }
+    }
     func read(_ metric: HealthMetric, anchor data: Data?, cutoff: Date) async throws -> HealthPage {
         var anchor: HKQueryAnchor?
         if let data {

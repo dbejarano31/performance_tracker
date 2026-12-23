@@ -2,10 +2,14 @@ import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../../packages/contracts/database.generated'
 import type { BrowserSnapshot } from '../../../../packages/contracts/browser'
 import { healthMetrics } from '../../../../packages/contracts/apple-health'
+import { shiftDay } from '../../../../packages/metrics/training'
 import { healthDateBounds } from '../../../../packages/metrics/health'
-import type { HealthDayLoader } from '../../../../packages/contracts/health-browser'
+import type { HealthDayLoader, HealthRangeLoader, HealthDay } from '../../../../packages/contracts/health-browser'
 import type { HealthSnapshot } from '../../../../packages/contracts/health-browser'
 import { buildAuthCallbackUrl, safeNextPath } from './auth-routing'
+
+type NativeBridge = { postMessage(action: string): Promise<string | null> }
+export const nativeBridge = () => (window as Window & { webkit?: { messageHandlers?: { tracker?: NativeBridge } } }).webkit?.messageHandlers?.tracker
 
 export type FixtureState = 'ready' | 'empty' | 'partial' | 'stale' | 'reconnect' | 'denied' | 'error'
 export type Backend = {
@@ -17,6 +21,7 @@ export type Backend = {
   signOut(): Promise<void>;
   connectHevy?: (signal: AbortSignal) => Promise<void>;
   loadHealthDay?: HealthDayLoader;
+  loadHealthRange?: HealthRangeLoader;
   importHevy?: (signal: AbortSignal) => Promise<string>;
   preview?: (owner: 'one' | 'two', state: FixtureState) => void;
 }
@@ -25,9 +30,20 @@ export class SessionExpired extends Error {}
 
 export function createSupabaseBackend(url: string, key: string): Backend {
   // Auth persistence is permitted; workout responses remain in memory only.
+  const bridge = nativeBridge()
   const client = createClient<Database>(url, key, {
-    auth: { flowType: 'pkce', detectSessionInUrl: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
+    auth: { flowType: 'pkce', detectSessionInUrl: false, ...(bridge ? { persistSession: false, autoRefreshToken: false } : {}) },
+    global: { fetch: async (input, init) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+      if (bridge) {
+        const destination = new URL(input instanceof Request ? input.url : input, url)
+        if (destination.origin !== new URL(url).origin) throw new Error('Invalid native request destination')
+        const token = await bridge.postMessage('token')
+        if (!token) throw new SessionExpired()
+        headers.set('Authorization', 'Bearer ' + token)
+      }
+      return fetch(input, { ...init, headers, cache: 'no-store', ...(bridge ? { redirect: 'error' } : {}) })
+    } },
   })
   // Local Kong handles OPTIONS before the function and returns wildcard CORS.
   // The local Vite proxy keeps cookie-bearing requests on the frontend origin.
@@ -38,6 +54,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
   const backend: Backend = {
     mode: 'supabase',
     subscribe(listener) {
+      if (bridge) return () => {}
       let previous: string | null | undefined
       const { data } = client.auth.onAuthStateChange((_event, session) => {
         const identity=session?.user.id??null
@@ -61,10 +78,14 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       }
     },
     async load(signal) {
-      const { data: session, error: sessionError } = await client.auth.getSession()
-      if (sessionError) throw new Error('Session unavailable')
-      if (!session.session) return null
-      const { data: identity, error: identityError } = await client.auth.getUser()
+      const token = bridge ? await bridge.postMessage('token') : undefined
+      if (bridge && !token) return null
+      if (!bridge) {
+        const { data: session, error: sessionError } = await client.auth.getSession()
+        if (sessionError) throw new Error('Session unavailable')
+        if (!session.session) return null
+      }
+      const { data: identity, error: identityError } = await client.auth.getUser(token ?? undefined)
       if (identityError || !identity.user) throw new SessionExpired()
       const { data: profile, error: enrollmentError } = await client.rpc('activate_profile').abortSignal(signal)
       if (enrollmentError) {
@@ -73,12 +94,12 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       }
       if (!profile || profile.user_id !== identity.user.id) throw new AccessDenied()
       const [workouts, connections, healthConnections, healthStreams, ...healthPages] = await Promise.all([
-        client.from('workouts').select('id,name,started_at,ended_at,duration_seconds,notes,workout_exercises(id,catalog_id,exercise_catalog(provider_type,load_semantics),source_position,name,workout_sets(source_position,source_type,repetitions,external_load_kg,source_load_kg,load_semantics))')
+        client.from('workouts').select('id,started_at,ended_at,duration_seconds,workout_exercises(id,catalog_id,exercise_catalog(provider_type,load_semantics),source_position,name,workout_sets(source_position,source_type,repetitions,external_load_kg,source_load_kg,load_semantics))')
           .order('started_at', { ascending: false }).limit(501).abortSignal(signal),
         client.from('provider_connections').select('id,provider,connection_status,backfill_start_at,backfill_complete,is_partial,last_attempt_at,last_successful_sync_at,last_successful_reconciliation_at,last_error_code,backfill_next_page,backfill_scan_complete')
           .abortSignal(signal),
         client.from('apple_health_connections').select('id,connected,backfill_start_at').abortSignal(signal),
-        client.from('apple_health_streams').select('connection_id,metric,last_acknowledged_at,is_partial').abortSignal(signal),
+        client.from('apple_health_streams').select('connection_id,metric,last_acknowledged_at,is_partial,data_revision').abortSignal(signal),
         ...healthMetrics.map(metric=>client.from('apple_health_samples')
           .select('id,connection_id,metric,source_id,started_at,ended_at,source_bundle_id,source_name,source_version,value,unit,category,mapping_version,imported_at',{count:'exact'})
           .eq('metric',metric).order('started_at',{ascending:false}).order('id',{ascending:false}).limit(1000).abortSignal(signal)),
@@ -94,40 +115,60 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       const { data: stillInvited, error } = await client.rpc('is_invited').abortSignal(signal)
       if (error) throw new Error('Enrollment unavailable')
       if (!stillInvited) throw new AccessDenied()
-      return { profile, health, workouts: (workouts.data ?? []).slice(0, 500), connections: connections.data ?? [], truncated: (workouts.data?.length ?? 0) > 500 }
+      return { profile, health, workouts: (workouts.data ?? []).slice(0, 500).map(workout=>({...workout,name:'',notes:null})), connections: connections.data ?? [], truncated: (workouts.data?.length ?? 0) > 500 }
     },
     async loadHealthDay(day, timezone, signal) {
-      const bounds=healthDateBounds(day,timezone)
-      const samples: HealthSnapshot['samples']=[],truncated: HealthSnapshot['truncated']=[]
-      const readMetric=async(metric: typeof healthMetrics[number], lower: string, awakeOnly=false)=>{
-        let count=0
-        for(let page=0;page<10;page++) {
-          let query=client.from('apple_health_samples')
+      return (await backend.loadHealthRange!(day, shiftDay(day, 1), timezone, signal))[day]
+    },
+    async loadHealthRange(start, end, timezone, signal) {
+      const days: { day: string; start: number; end: number }[] = []
+      const span = (Date.parse(end) - Date.parse(start)) / 86400000
+      if (!Number.isInteger(span) || span < 1 || span > 7) throw new Error('Invalid health interval')
+      healthDateBounds(end,timezone)
+      for (let day = start; day < end; day = shiftDay(day, 1)) {
+        const bounds = healthDateBounds(day, timezone)
+        days.push({ day, start: Date.parse(bounds.start), end: Date.parse(bounds.end) })
+      }
+      const rangeStart = new Date(days[0].start).toISOString()
+      const rangeEnd = new Date(days.at(-1)!.end).toISOString()
+      const samples: HealthSnapshot['samples'] = [], truncated: HealthSnapshot['truncated'] = []
+      const readMetric = async (metric: typeof healthMetrics[number], lower: string, awakeOnly = false) => {
+        let count = 0
+        for (let page = 0; page < 10 * days.length; page++) {
+          let query = client.from('apple_health_samples')
             .select('id,connection_id,metric,source_id,started_at,ended_at,source_bundle_id,source_name,source_version,value,unit,category,mapping_version,imported_at',{count:'exact'})
-            .eq('metric',metric).lt('started_at',bounds.end).gte('ended_at',lower)
-          if(awakeOnly)query=query.eq('category','awake')
-          const result=await query.order('started_at',{ascending:false}).order('id',{ascending:false}).range(page*1000,(page+1)*1000-1).abortSignal(signal)
-          if(result.error)throw new Error('Health data unavailable')
-          samples.push(...(result.data ?? []) as HealthSnapshot['samples']);count+=result.data?.length ?? 0
-          if((result.data?.length ?? 0)<1000 || (result.count!==null && count>=result.count))return
+            .eq('metric',metric).lt('started_at',rangeEnd).gte('ended_at',lower)
+          if (awakeOnly) query = query.eq('category','awake')
+          const result = await query.order('started_at',{ascending:false}).order('id',{ascending:false}).range(page*1000,(page+1)*1000-1).abortSignal(signal)
+          if (result.error) throw new Error('Health data unavailable')
+          samples.push(...(result.data ?? []) as HealthSnapshot['samples'])
+          count += result.data?.length ?? 0
+          if ((result.data?.length ?? 0)<1000 || (result.count!==null && count>=result.count)) return
         }
         truncated.push(metric)
       }
-      await Promise.all(healthMetrics.map(async metric=>{
-        await readMetric(metric,bounds.start)
-        if(metric==='sleep') {
-          // A night is assigned to its wake date. Awake intervals before midnight
-          // must also be fetched when they overlap the selected night's sleep.
-          const nights=samples.filter(s=>s.metric==='sleep'&&s.category?.startsWith('asleep_')&&Date.parse(s.ended_at)>=Date.parse(bounds.start)&&Date.parse(s.ended_at)<Date.parse(bounds.end))
-          const earliest=nights.map(s=>s.started_at).sort()[0]
-          if(earliest && Date.parse(earliest)<Date.parse(bounds.start))await readMetric('sleep',earliest,true)
+      await Promise.all(healthMetrics.map(async metric => {
+        await readMetric(metric, rangeStart)
+        if (metric === 'sleep') {
+          const nights = samples.filter(s=>s.metric==='sleep'&&s.category?.startsWith('asleep_')&&Date.parse(s.ended_at)>=days[0].start&&Date.parse(s.ended_at)<days.at(-1)!.end)
+          const earliest = nights.map(s=>s.started_at).sort()[0]
+          if (earliest && Date.parse(earliest)<days[0].start) await readMetric('sleep',earliest,true)
         }
       }))
-      const {data:invited,error}=await client.rpc('is_invited').abortSignal(signal)
-      if(error||!invited)throw new AccessDenied()
-      return {samples:[...new Map(samples.map(sample=>[sample.id,sample])).values()],truncated:[...new Set(truncated)]}
+      const {data:invited,error} = await client.rpc('is_invited').abortSignal(signal)
+      if (error || !invited) throw new AccessDenied()
+      const timed = [...new Map(samples.map(sample=>[sample.id,sample])).values()].map(sample => ({ sample, start: Date.parse(sample.started_at), end: Date.parse(sample.ended_at) }))
+      const result: Record<string, HealthDay> = {}
+      for (const day of days) {
+        const selected = timed.filter(s=>s.start<day.end&&s.end>=day.start)
+        const earliestSleep = Math.min(day.start, ...selected.filter(s=>s.sample.metric==='sleep'&&s.sample.category?.startsWith('asleep_')&&s.end>=day.start&&s.end<day.end).map(s=>s.start))
+        if (earliestSleep < day.start) selected.push(...timed.filter(s=>s.sample.metric==='sleep'&&s.sample.category==='awake'&&s.start<day.start&&s.end>=earliestSleep))
+        result[day.day] = { samples: [...new Map(selected.map(s=>[s.sample.id,s.sample])).values()], truncated: [...new Set(truncated)] }
+      }
+      return result
     },
     async signIn(provider) {
+      if (bridge) { await bridge.postMessage('signin'); location.reload(); return }
       const next = safeNextPath(location.pathname + location.search)
       const redirect = new URL(buildAuthCallbackUrl(location.origin))
       sessionStorage.setItem('pt-auth-next', next)
@@ -137,11 +178,11 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       if (error) throw new Error('Sign-in is unavailable. Please try again.')
     },
     async importHevy(signal) {
-      const { data,error } = await client.auth.getSession()
-      if(error||!data.session) throw new SessionExpired()
+      const token = bridge ? await bridge.postMessage('token') : (await client.auth.getSession()).data.session?.access_token
+      if(!token) throw new SessionExpired()
       const response=await fetch(functionUrl('hevy-sync'),{
         method:'POST',credentials:'include',cache:'no-store',signal,
-        headers:{Authorization:`Bearer ${data.session.access_token}`,apikey:key},
+        headers:{Authorization:`Bearer ${token}`,apikey:key},
       })
       if(!response.ok) throw new Error(response.status===429 ? 'Hevy rate limit reached. Wait before trying again.' : 'The import could not be started. Please try again.')
       const result=await response.json()
@@ -166,6 +207,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     },
     async signOut() {
       // Clear this device even if a remote revocation request is unavailable.
+      if (bridge) { await bridge.postMessage('signout'); return }
       const { error } = await client.auth.signOut({ scope: 'local' })
       if (error) throw new Error('Sign-out could not complete. Please retry.')
     },

@@ -1,9 +1,9 @@
-import { HealthPanel, type HealthSources } from './HealthPanel'
-import type { HealthDayLoader, HealthSnapshot } from '../../../packages/contracts/health-browser'
+import { HealthPanel, type HealthSources, type HealthDiagnostics, type HealthRangeCache } from './HealthPanel'
+import type { HealthDayLoader, HealthRangeLoader, HealthSnapshot } from '../../../packages/contracts/health-browser'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Workout } from '../../../packages/contracts/browser'
-import { dateBuckets, trainingSummary, type MetricOptions } from '../../../packages/metrics/training'
-import { formatDuration, formatVolume, FrequencyByDate, WorkoutTrend } from './TrainingMetrics'
+import { dateBuckets, localDay, trainingSummary, type MetricOptions } from '../../../packages/metrics/training'
+import { formatDuration, formatVolume, FrequencyByDate } from './TrainingMetrics'
 
 import { MetricTrend } from './MetricTrend'
 
@@ -31,9 +31,7 @@ const widgets = [
   { id: 'volume', label: 'External-load volume', kind: 'stat' },
   { id: 'time', label: 'Workout time', kind: 'stat' },
   { id: 'health', label: 'Apple Health readings', kind: 'panel' },
-  { id: 'trend', label: 'Session trends', kind: 'panel' },
   { id: 'recent', label: 'Recent sessions', kind: 'panel' },
-  { id: 'records', label: 'Exercise records', kind: 'panel' },
 ] as const
 const defaults = widgets.map(w => w.id)
 type WidgetId = typeof defaults[number]
@@ -44,16 +42,22 @@ function loadLayout(): Layout {
   const order = Array.isArray(saved?.order) ? [...new Set(saved.order.filter(valid))] : []
   return { order: [...order, ...defaults.filter(id => !order.includes(id))], hidden: Array.isArray(saved?.hidden) ? saved.hidden.filter(valid) : [] }
 }
-export function Cockpit({ todayWorkouts, sources, configureSources, workouts, options, incomplete, timezone, start, end, selectDates, selectWorkout, recent, records, health, loadHealthDay }: {
-  todayWorkouts: Workout[]; sources: HealthSources; configureSources: () => void; health?: HealthSnapshot; loadHealthDay?: HealthDayLoader; workouts: Workout[]; options: MetricOptions; incomplete: boolean; timezone: string; start: string; end: string;
-  selectDates: (from: string, to: string) => void; selectWorkout: (id: string) => void; recent: ReactNode; records: ReactNode;
+export function Cockpit({ availableWorkouts, sources, workouts, options, incomplete, timezone, start, end, recent, health, loadHealthDay, loadHealthRange, onDiagnostics, sharedCache }: {
+  availableWorkouts: Workout[]; sources: HealthSources; health?: HealthSnapshot; loadHealthDay?: HealthDayLoader; loadHealthRange?: HealthRangeLoader; onDiagnostics?: (data:HealthDiagnostics)=>void; sharedCache?: React.MutableRefObject<HealthRangeCache>; workouts: Workout[]; options: MetricOptions; incomplete: boolean; timezone: string; start: string; end: string;
+  recent: ReactNode;
 }) {
   const [layout, setLayout] = useState(loadLayout)
   const [editing, setEditing] = useState(false)
-  const metrics = trainingSummary(todayWorkouts, options)
+  const today = localDay(new Date().toISOString(), timezone)
+  const latestDay = availableWorkouts.map(workout => localDay(workout.started_at, timezone)).filter(day => day <= today).sort().at(-1)
+  const latestWorkouts = latestDay ? availableWorkouts.filter(workout => localDay(workout.started_at, timezone) === latestDay) : []
+  const readingLabel = latestDay === today ? 'Today' : latestDay
+    ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(latestDay + 'T12:00:00Z'))
+    : 'No recorded workout'
+  const metrics = trainingSummary(latestWorkouts, options)
   const buckets = dateBuckets(workouts, start, end, timezone, 'day', options)
   const trends = {
-    volume: { points: buckets.map(b => ({ day: b.date, value: b.volumeKgReps })), format: formatVolume },
+    volume: { points: buckets.filter(b => b.workoutCount > 0).map(b => ({ day: b.date, value: b.volumeKgReps })), format: formatVolume },
     time: { points: buckets.map(b => ({ day: b.date, value: b.durationSeconds })), format: formatDuration },
   }
   const update = (next: Layout) => { setLayout(next); savePreference('pt-cockpit-v1', next) }
@@ -70,23 +74,20 @@ export function Cockpit({ todayWorkouts, sources, configureSources, workouts, op
   }
   const visible = (kind: 'stat' | 'panel') => layout.order.filter(id => !layout.hidden.includes(id) && widgets.find(w => w.id === id)?.kind === kind)
   const statValues = {
-    volume: [formatVolume(metrics.volumeKgReps), `${metrics.excludedSets} excluded sets · ${options.includeWarmups ? 'warmups included' : 'working sets'}`, '⌁'],
-    time: [formatDuration(metrics.durationSeconds), `${metrics.knownDurations} timed · ${metrics.missingDurations} unavailable`, '◷'],
+    volume: [formatVolume(metrics.volumeKgReps), '⌁'],
+    time: [formatDuration(metrics.durationSeconds), '◷'],
   }
-  const panels: Partial<Record<WidgetId, ReactNode>> = {
-    trend: <WorkoutTrend workouts={workouts} timezone={timezone} options={options} select={selectWorkout}/>,
-    recent, records,
-  }
+  const panels: Partial<Record<WidgetId, ReactNode>> = { recent }
   const trainingCards = visible('stat').map(id => {
-    if (id === 'sessions') return <div className="calendar-kpi" key={id}><FrequencyByDate workouts={workouts} start={start} end={end} timezone={timezone} incomplete={incomplete} options={options} select={selectDates}/></div>
-    const [value, caption, icon] = statValues[id as keyof typeof statValues]
+    if (id === 'sessions') return <div className="calendar-kpi" key={id}><FrequencyByDate workouts={workouts} start={start} end={end} timezone={timezone} incomplete={incomplete} options={options}/></div>
+    const [value, icon] = statValues[id as keyof typeof statValues]
     const trend = trends[id as keyof typeof trends]
-    return <section className={`stat stat-${id} training-totals`} key={id}><div className="stat-title"><span>{widgets.find(w => w.id === id)!.label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div><span className="kpi-day">Today</span><strong>{value}</strong><MetricTrend points={trend.points} label={`${widgets.find(w => w.id === id)!.label} daily trend`} format={trend.format}/>{incomplete && <p className="metric-status">Partial coverage</p>}<details className="metric-details"><summary>Details</summary><p className="kpi-context">{caption}</p><p className="metric-provenance">Hevy · imported records</p><p className="health-quality">{incomplete ? 'Partial coverage' : 'Recorded history'} · Today in progress</p><p className="muted small">{start} → {end} (exclusive)</p></details></section>
+    return <section className={`stat stat-${id} training-totals`} key={id}><div className="stat-title"><span>{widgets.find(w => w.id === id)!.label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div><span className="kpi-day">{readingLabel}</span><strong>{value}</strong><MetricTrend points={trend.points} compact label={`${widgets.find(w => w.id === id)!.label} daily trend`} format={trend.format}/></section>
   })
   return <>
     <div className="cockpit-toolbar"><button className="secondary" aria-expanded={editing} aria-controls="cockpit-customizer" onClick={() => setEditing(!editing)}>⚙ Customize cockpit</button></div>
     {editing && <section className="panel customizer" id="cockpit-customizer" aria-label="Customize cockpit"><div className="panel-heading"><div><h2>Make room for what matters</h2><p>Choose your metrics and panel order. Saved in this browser.</p></div><button className="text-button" onClick={() => update({ order: [...defaults], hidden: [] })}>Reset layout</button></div><div className="widget-options">{layout.order.map(id => <div className="widget-option" key={id}><label><input type="checkbox" checked={!layout.hidden.includes(id)} onChange={() => update({ ...layout, hidden: layout.hidden.includes(id) ? layout.hidden.filter(item => item !== id) : [...layout.hidden, id] })}/>{widgets.find(w => w.id === id)!.label}</label><div><button className="text-button" disabled={!neighbor(id, -1)} aria-label={`Move ${widgets.find(w => w.id === id)!.label} earlier`} onClick={() => move(id, -1)}>↑</button><button className="text-button" disabled={!neighbor(id, 1)} aria-label={`Move ${widgets.find(w => w.id === id)!.label} later`} onClick={() => move(id, 1)}>↓</button></div></div>)}</div><button className="primary" onClick={() => setEditing(false)}>Done</button></section>}
-    {!layout.hidden.includes('health') ? <HealthPanel sources={sources} configure={configureSources} start={start} end={end} loadDay={loadHealthDay} health={health} timezone={timezone}>{trainingCards}</HealthPanel> : <div className="health-cards unified-kpis">{trainingCards}</div>}
+    {!layout.hidden.includes('health') ? <HealthPanel compact sharedCache={sharedCache} onDiagnostics={onDiagnostics} sources={sources} start={start} end={end} loadDay={loadHealthDay} loadRange={loadHealthRange} health={health} timezone={timezone}>{trainingCards}</HealthPanel> : <div className="health-cards unified-kpis">{trainingCards}</div>}
     <div className="cockpit-panels">{visible('panel').filter(id => id !== 'health').map(id => <div className={`cockpit-widget widget-${id}`} key={id}>{panels[id]}</div>)}</div>
     {layout.hidden.length === defaults.length && <section className="panel empty"><h2>A clear deck.</h2><p>Choose Customize cockpit to add your metrics and panels.</p></section>}
   </>

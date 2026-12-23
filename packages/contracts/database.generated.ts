@@ -114,6 +114,7 @@ export type Database = {
         Row: {
           checkpoint: string | null
           connection_id: string
+          data_revision: number
           is_partial: boolean
           last_acknowledged_at: string | null
           metric: string
@@ -123,6 +124,7 @@ export type Database = {
         Insert: {
           checkpoint?: string | null
           connection_id: string
+          data_revision?: number
           is_partial?: boolean
           last_acknowledged_at?: string | null
           metric: string
@@ -132,6 +134,7 @@ export type Database = {
         Update: {
           checkpoint?: string | null
           connection_id?: string
+          data_revision?: number
           is_partial?: boolean
           last_acknowledged_at?: string | null
           metric?: string
@@ -173,6 +176,7 @@ export type Database = {
           label: string
           load_semantics: string
           mapping_version: string
+          metadata_checked_at: string | null
           provider_template_id: string
           provider_type: string | null
           user_id: string
@@ -183,6 +187,7 @@ export type Database = {
           label: string
           load_semantics?: string
           mapping_version: string
+          metadata_checked_at?: string | null
           provider_template_id: string
           provider_type?: string | null
           user_id: string
@@ -193,6 +198,7 @@ export type Database = {
           label?: string
           load_semantics?: string
           mapping_version?: string
+          metadata_checked_at?: string | null
           provider_template_id?: string
           provider_type?: string | null
           user_id?: string
@@ -499,6 +505,16 @@ export type Database = {
         Args: { p_device: string; p_digest: string; p_user: string }
         Returns: Json
       }
+      hevy_apply_template_lookups: {
+        Args: {
+          p_connection: string
+          p_generation: number
+          p_lease: string
+          p_lookups: Json
+          p_user: string
+        }
+        Returns: boolean
+      }
       hevy_begin_oauth: {
         Args: { p_digest: string; p_user: string }
         Returns: {
@@ -580,6 +596,15 @@ export type Database = {
           p_user: string
         }
         Returns: boolean
+      }
+      hevy_pending_templates: {
+        Args: {
+          p_connection: string
+          p_generation: number
+          p_lease: string
+          p_user: string
+        }
+        Returns: Json
       }
       hevy_save_refresh: {
         Args: {

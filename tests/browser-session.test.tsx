@@ -57,7 +57,7 @@ describe('browser session isolation', () => {
     expect(screen.queryByText('Synthetic owner')).toBeNull()
     expect(load).toHaveBeenCalledTimes(1)
   })
-  it('renders provider names and notes as text rather than markup', async () => {
+  it('does not expose individual workout names or notes in the aggregate cockpit', async () => {
     const note = '<img src=x onerror="alert(1)">'
     const payload: BrowserSnapshot = { ...snapshot, workouts: [{
       id: 'synthetic-untrusted', name: '<script>provider label</script>', notes: note,
@@ -66,9 +66,9 @@ describe('browser session isolation', () => {
     const test = harness(async () => payload)
     render(<App backend={test.backend}/>)
     await screen.findByText('Synthetic owner')
-    fireEvent.click(screen.getByRole('link', { name: 'Workout history' }))
-    fireEvent.click(screen.getByRole('button', { name: /provider label/ }))
-    expect(screen.getByText(note).textContent).toBe(note)
+    expect(screen.queryByText(note)).toBeNull()
+    expect(screen.queryByText(/provider label/)).toBeNull()
+    expect(screen.getByRole('link',{name:/View history in Hevy/}).getAttribute('href')).toBe('https://hevy.com/profile')
     expect(document.querySelector('img[src="x"]')).toBeNull()
     expect(document.querySelector('script')).toBeNull()
   })

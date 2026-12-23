@@ -20,4 +20,14 @@ const options = {
   scopes: env('HEVY_CONFIGURED_SCOPES').split(','),
 }
 export const handlers = createHevyHandlers(options)
-export const syncHandler = createHevySyncHandler({...options,defer(task) { EdgeRuntime.waitUntil(task) }})
+export const syncHandler = createHevySyncHandler({
+  ...options,
+  async scheduledOwners(token) {
+    const expected = Deno.env.get('LOCAL_HEVY_SYNC_TOKEN')
+    if (!expected || token !== expected) return null
+    const { data,error } = await admin.from('provider_connections').select('user_id').eq('provider','hevy').eq('connection_status','connected')
+    if (error) throw new Error('database_unavailable')
+    return [...new Set((data ?? []).map(row => row.user_id as string))]
+  },
+  defer(task) { EdgeRuntime.waitUntil(task) },
+})

@@ -95,3 +95,19 @@ Read-only local toolchain check: the active developer directory is Command Line 
 ## Oura scaffold — 12 December 2026
 
 Daniel authorized offline Oura scaffolding. Public OAuth/V2 references were reviewed; typed page projections, pagination/date plans and a disabled Settings entry exist. No live Oura identity, credentials or payloads were accessed. G0/G1 remain unverified for Oura; live authorization, persistence, synchronization and agent access are absent. See [Oura integration and remaining gates](oura-integration.md).
+
+### Unified iOS cockpit — upstream freshness (23 December 2026)
+
+The signed app was installed and the owner confirmed the embedded cockpit and navigation displayed. All four Apple Health streams acknowledged automatic checks. An independent latest-sample HealthKit query matched the stored latest dates; Huawei Health itself showed newer sleep records and the owner confirmed Background App Refresh was on. This distinguishes an upstream Huawei-to-Apple Health export gap from the hub's anchored upload. The owner confirmed full Apple Health permissions. After Huawei Health was opened and its permissions inspected, new sleep and resting-heart-rate samples reached the hub automatically and the owner confirmed both current cockpit cards. The uninterrupted background export cadence is still unproven. No measurements or user-specific dates are recorded here. The selected writer and received timestamp remain visible, and older readings are explicitly dated.
+
+Huawei documents authorized sharing through its [privacy settings](https://consumer.huawei.com/minisite/cloudservice/health/HKGroup/b0/latest/privacy-statement-en-us.htm) and recommends [Background App Refresh on iPhone](https://consumer.huawei.com/ca/support/content/en-us01057460/). If the existing export remains stale with authorization enabled, the documented [Health Kit server integration](https://developer.huawei.com/consumer/en/doc/hms-guides/prepare_restful_api-0000001050069746/) is the candidate fallback. It requires a verified developer identity, a configured server app and granted Health Kit scopes. No direct Huawei authorization or provider access has been established.
+
+The local Hevy scheduler also proved an independent newest-page check could advance the most recent stored workout while leaving the historical scan cursor intact. The approved local dashboard-only test remains the scope; full coverage, deletion reconciliation and hosted operations are unverified.
+
+### Huawei historical activity coverage
+
+The owner reported older steps and active-energy records in Huawei Health. An independent native HealthKit query of the earliest available sample per writer within the fixed initial import window matched the hub's Huawei source boundary, while iPhone-origin records were readable earlier. The hub's acknowledged streams were current. This confirms the missing Huawei history originates before the hub ingestion stage. No individual dates or measurements are recorded here.
+
+The native check can recover an earlier readable sample through an acknowledged replay of the original import window, then resumes the original anchor to process concurrent changes and deletions. Missing records in HealthKit are never inferred from another writer.
+
+Huawei's documented [historical access scopes](https://developer.huawei.com/consumer/en/doc/HMSCore-Guides/historydata-open-0000001209921350/) require a separate historical permission on an approved Health Service Kit integration. Direct Huawei access remains blocked on that developer authorization and actual regional/provider coverage proof.

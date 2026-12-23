@@ -1,6 +1,6 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import type { Workout } from '../../../packages/contracts/browser'
-import { dateBuckets, localDay, trainingSummary, workoutDurationSeconds, workoutVolume, type MetricOptions, type Volume } from '../../../packages/metrics/training'
+import { dateBuckets, trainingSummary, type MetricOptions } from '../../../packages/metrics/training'
 
 const amount = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 export const formatVolume = (value: number | null) => value === null ? '—' : `${amount.format(value)} kg × reps`
@@ -21,43 +21,50 @@ export function TrainingTotals({ workouts, options, incomplete }: { workouts: Wo
     <Stat label="WORKOUT TIME" value={formatDuration(metrics.durationSeconds)} caption={`${metrics.knownDurations} timed sessions · ${metrics.missingDurations} unavailable${options.exerciseId ? ' · whole-session time' : ' · elapsed, including rests'}`}/>
   </div>
 }
-export function FrequencyByDate({ workouts, timezone, start, end, incomplete, options, select }: { workouts: Workout[]; timezone: string; start: string; end: string; incomplete: boolean; options: MetricOptions; select: (start: string, end: string) => void }) {
-  const [granularity, setGranularity] = useState<'day' | 'week'>('day')
-  const buckets = dateBuckets(workouts, start, end, timezone, granularity, options)
-  const max = Math.max(1, ...buckets.map(b => b.workoutCount))
+function WorkoutHeatMap({ buckets, incomplete }: { buckets: ReturnType<typeof dateBuckets>; incomplete: boolean }) {
+  const offset = (new Date(buckets[0].date + 'T12:00:00Z').getUTCDay() + 6) % 7
+  const cells = [...Array<undefined>(offset).fill(undefined), ...buckets]
+  const weeks = Math.ceil(cells.length / 7)
+  const scroll = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (scroll.current) scroll.current.scrollLeft = scroll.current.scrollWidth }, [weeks])
+  const months = cells.flatMap((bucket, index) => {
+    if (!bucket || (index !== offset && bucket.date.slice(0, 7) === cells[index - 1]?.date.slice(0, 7))) return []
+    return [{ week: Math.floor(index / 7) + 1, date: bucket.date }]
+  }).filter((month, index, list) => index === list.length - 1 || list[index + 1].week - month.week >= 2)
+  return <>
+    <div className="workout-heatmap-scroll" ref={scroll}>
+      <div className="workout-heatmap" role="group" aria-label="Workout activity heat map" style={{ '--weeks': weeks } as React.CSSProperties}>
+        <div className="heatmap-weekdays"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+        <div className="heatmap-months">{months.map(month => <span key={month.date} style={{ gridColumn: month.week }}>{new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(month.date + 'T12:00:00Z'))}</span>)}</div>
+        <div className="heatmap-cells">{cells.map((bucket, index) => bucket ? <span role="img"
+          key={bucket.date}
+          className={`heatmap-cell level-${Math.min(3, bucket.workoutCount)}${!bucket.workoutCount && incomplete ? ' coverage-unknown' : ''}`}
+          aria-label={`${bucket.date}: ${bucket.workoutCount} recorded workouts${incomplete && !bucket.workoutCount ? '; coverage incomplete' : ''}`}
+          title={`${bucket.date} · ${bucket.workoutCount} recorded workouts`}
+        /> : <span key={`padding-${index}`} aria-hidden="true"/>)}</div>
+      </div>
+    </div>
+    <div className="heatmap-legend"><span>Workouts</span>{[0, 1, 2, 3].map(count => <span key={count}><i className={`heatmap-cell level-${count}${count === 0 && incomplete ? ' coverage-unknown' : ''}`} aria-hidden="true"/>{count === 0 ? 'None' : count === 3 ? '3+' : count}</span>)}</div>
+  </>
+}
+export function FrequencyByDate({ workouts, timezone, start, end, incomplete, options }: { workouts: Workout[]; timezone: string; start: string; end: string; incomplete: boolean; options: MetricOptions }) {
+  const buckets = dateBuckets(workouts, start, end, timezone, 'day', options)
+  const heatMap = buckets.length >= 90
   const monthLabel = (day: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
   return <section className="panel frequency-panel">
-    <div className="panel-heading"><div><h2>Recorded workouts</h2><p>Session start dates · {timezone}</p></div><div className="segmented compact"><button aria-pressed={granularity==='day'} onClick={()=>setGranularity('day')}>Daily</button><button aria-pressed={granularity==='week'} onClick={()=>setGranularity('week')}>Weekly</button></div></div>
-    {!buckets.length ? <p className="muted">Choose a valid interval of up to one year.</p> : granularity === 'day' ? <div className="calendar-scroll"><div className="workout-calendar">
+    <div className="panel-heading"><div><h2>Recorded workouts</h2></div></div>
+    {!buckets.length ? <p className="muted">Choose a valid interval of up to one year.</p> : heatMap ? <WorkoutHeatMap buckets={buckets} incomplete={incomplete}/> : <div className="calendar-scroll"><div className="workout-calendar">
       {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><span className="weekday" key={day}>{day}</span>)}
-      {buckets.map((b,index)=><Fragment key={b.date}>
-        {(index === 0 || b.date.slice(0,7) !== buckets[index-1].date.slice(0,7)) && <>
-          <h3 className="calendar-month">{monthLabel(b.date)}</h3>
-          {Array.from({length:(new Date(b.date+'T12:00:00Z').getUTCDay()+6)%7},(_,i)=><span aria-hidden="true" key={`padding-${i}`}/>)}
+      {buckets.map((bucket,index)=><Fragment key={bucket.date}>
+        {(index === 0 || bucket.date.slice(0,7) !== buckets[index-1].date.slice(0,7)) && <>
+          <h3 className="calendar-month">{monthLabel(bucket.date)}</h3>
+          {Array.from({length:(new Date(bucket.date+'T12:00:00Z').getUTCDay()+6)%7},(_,i)=><span aria-hidden="true" key={`padding-${i}`}/>)}
         </>}
-        <button key={b.date} className={`calendar-day ${b.workoutCount ? 'has-workout' : incomplete ? 'coverage-unknown' : ''}`} onClick={()=>select(b.start,b.end)} title={`${b.date}: ${b.workoutCount} recorded workouts${incomplete && !b.workoutCount ? '; coverage incomplete' : ''}`} aria-label={`${b.date}: ${b.workoutCount} recorded workouts`}>
-        <small>{b.date.slice(8)}</small><strong>{b.workoutCount || '·'}</strong>
-      </button></Fragment>)}
-    </div></div> : <div className="frequency-chart" role="group" aria-label="Weekly workout frequency">{buckets.map(b=><button className="frequency-column frequency-button" key={b.date} onClick={()=>select(b.start,b.end)} aria-label={`Week of ${b.date}: ${b.workoutCount} recorded workouts${b.partialPeriod ? ', partial week' : ''}`}><span>{b.workoutCount}</span><div className="bar-track"><div className="bar" style={{height:`${b.workoutCount/max*100}%`}}/></div><small>{b.date.slice(5)}{b.partialPeriod ? '*' : ''}</small></button>)}</div>}
-    <p className="muted small">Click a date to inspect its sessions. {incomplete ? 'Empty dates mean no imported records; coverage is incomplete.' : 'Counts describe imported records.'} Weekly buckets start Monday; * marks a partial week.</p>
-    <details className="date-breakdown"><summary>Show date breakdown</summary><div className="table-scroll"><table><thead><tr><th>Date{granularity==='week'?' (week starts)':''}</th><th>Workouts</th><th>Elapsed time</th><th>Eligible volume</th></tr></thead><tbody>{buckets.map(b=><tr key={b.date}><td><button className="text-button" onClick={()=>select(b.start,b.end)}>{b.date}</button></td><td>{b.workoutCount}</td><td>{formatDuration(b.durationSeconds)}</td><td>{formatVolume(b.volumeKgReps)}</td></tr>)}</tbody></table></div></details>
+        <span role="img" className={`calendar-day ${bucket.workoutCount ? 'has-workout' : incomplete ? 'coverage-unknown' : ''}`} title={`${bucket.date}: ${bucket.workoutCount} recorded workouts${incomplete && !bucket.workoutCount ? '; coverage incomplete' : ''}`} aria-label={`${bucket.date}: ${bucket.workoutCount} recorded workouts`}>
+          <small>{bucket.date.slice(8)}</small><strong>{bucket.workoutCount || '·'}</strong>
+        </span>
+      </Fragment>)}
+    </div></div>}
+
   </section>
-}
-export function WorkoutTrend({ workouts, timezone, options, select }: { workouts: Workout[]; timezone: string; options: MetricOptions; select: (id: string) => void }) {
-  const [metric, setMetric] = useState<'volume'|'duration'>('volume')
-  const series = [...workouts].sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)).map(w=>({workout:w,volume:workoutVolume(w,options),duration:workoutDurationSeconds(w)}))
-  const max = Math.max(1,...series.map(s=>(metric==='volume'?s.volume.kgReps:s.duration)??0))
-  return <section className="panel trend-panel"><div className="panel-heading"><div><h2>Workouts over time</h2><p>One bar per recorded session</p></div><label className="trend-select">Metric<select aria-label="Workout trend metric" value={metric} onChange={e=>setMetric(e.target.value as 'volume'|'duration')}><option value="volume">Volume · kg × reps</option><option value="duration">Duration · minutes</option></select></label></div>
-    {!series.length ? <p className="muted">No recorded sessions in this interval.</p> : <div className="session-chart" role="group" aria-label={metric==='volume'?'Workout volume by session':'Workout duration by session'}>{series.map(s=>{
-      const value=metric==='volume'?s.volume.kgReps:s.duration
-      const label=metric==='volume'?formatVolume(value):formatDuration(value)
-      const day=localDay(s.workout.started_at,timezone)
-      return <button key={s.workout.id} className={`session-column ${value===null?'unavailable':''}`} onClick={()=>select(s.workout.id)} aria-label={`${day} ${s.workout.name}: ${label}${metric==='volume'?`; ${s.volume.excludedSets} excluded sets`:''}`} title={`${day} · ${s.workout.name} · ${label}`}><span>{value===null?'—':metric==='volume'?amount.format(value):amount.format(value/60)}</span><div className="bar-track"><div className="bar" style={{height:value===null?'0%':`${value/max*100}%`}}/></div><small>{day.slice(5)}</small></button>
-    })}</div>}
-    <p className="muted small">{metric==='volume'?'Eligible recorded load × reps. Exercise mixes differ; inspect the exercise breakdown before comparing totals.':'Elapsed session time includes rests. Missing end time is not zero duration.'} Click a bar for its source records.</p>
-  </section>
-}
-export function VolumeBreakdown({ volume }: { volume: Volume }) {
-  const reasons: [keyof Volume['excluded'],string][] = [['warmup','warmup'],['unknownSetType','unknown set type'],['unsupportedLoad','bodyweight / assisted / unsupported load'],['missingReps','missing reps'],['missingLoad','missing load'],['invalidValue','invalid values']]
-  return <div className="volume-breakdown"><div className="table-scroll"><table><thead><tr><th>Exercise</th><th>Eligible volume</th><th>Sets used</th><th>Excluded</th></tr></thead><tbody>{volume.byExercise.map(e=><tr key={e.id}><td>{e.name}</td><td>{formatVolume(e.kgReps)}</td><td>{e.eligibleSets}</td><td>{e.excludedSets}</td></tr>)}</tbody></table></div><p className="muted small">Excluded: {reasons.filter(([key])=>volume.excluded[key]>0).map(([key,label])=>`${volume.excluded[key]} ${label}`).join('; ') || 'none'}. “—” means no eligible recorded sets, not zero volume.</p></div>
 }

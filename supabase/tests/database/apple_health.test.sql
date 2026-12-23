@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(33);
+select plan(37);
 insert into auth.users(id,aud,role,email,email_confirmed_at) values
  ('a1111111-1111-4111-8111-111111111111','authenticated','authenticated','health-one@example.test',now()),
  ('a2222222-2222-4222-8222-222222222222','authenticated','authenticated','health-two@example.test',now());
@@ -13,6 +13,7 @@ select is(public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repe
 select is((select value from public.apple_health_samples where user_id='a1111111-1111-4111-8111-111111111111'),0::float8,'recorded zero preserved');
 select is(public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select value from health_batch))->>'replayed','true','lost acknowledgment safely replays');
 select is((select count(*) from public.apple_health_samples where user_id='a1111111-1111-4111-8111-111111111111'),1::bigint,'no duplicate sample');
+select is((select data_revision from public.apple_health_streams where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),1::bigint,'addition increments data revision and exact replay does not');
 select throws_ok($$select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select jsonb_set(value,'{changes,0,value}','9') from health_batch))$$,'40001',null,'same batch ID different content rejected');
 select throws_ok($$select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('b',64),(select value from health_batch))$$,'42501',null,'wrong device secret rejected');
 select throws_ok($$select public.apple_health_commit('a2222222-2222-4222-8222-222222222222',repeat('a',64),(select value from health_batch))$$,'42501',null,'other owner cannot use device proof');
@@ -46,11 +47,15 @@ select is((select value from public.apple_health_samples where user_id='a1111111
 -- Sequential deletion follows the acknowledged addition, including after a lost ACK.
 select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select value || jsonb_build_object('batch_id','b2222222-2222-4222-8222-222222222222','sequence',2,'previous_checkpoint',value->'checkpoint','checkpoint','c2222222-2222-4222-8222-222222222222','changes',jsonb_build_array(jsonb_build_object('operation','delete','source_id','e1111111-1111-4111-8111-111111111111'))) from health_batch));
 select is((select count(*) from public.apple_health_samples where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),0::bigint,'explicit deletion removes known record');
+select is((select data_revision from public.apple_health_streams where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),2::bigint,'deletion invalidates retained day reads');
 select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select value from health_batch));
 select is((select count(*) from public.apple_health_samples where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),0::bigint,'late replay of addition does not resurrect deletion');
 -- A fresh empty checkpoint does not delete anything, older untracked samples are excluded.
 select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select value || jsonb_build_object('batch_id','b3333333-3333-4333-8333-333333333333','sequence',3,'previous_checkpoint','c2222222-2222-4222-8222-222222222222','checkpoint','c3333333-3333-4333-8333-333333333333','changes',jsonb_build_array(jsonb_set(jsonb_set((value->'changes'->0),'{started_at}',to_jsonb(now()-interval '91 days')),'{ended_at}',to_jsonb(now()-interval '91 days'+interval '1 minute')))) from health_batch));
 select is((select count(*) from public.apple_health_samples where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),0::bigint,'fixed backfill excludes older untracked samples');
+select is((select data_revision from public.apple_health_streams where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),3::bigint,'nonempty batch conservatively invalidates data');
+select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select value || jsonb_build_object('batch_id','b7777777-7777-4777-8777-777777777777','sequence',4,'previous_checkpoint','c3333333-3333-4333-8333-333333333333','checkpoint','c7777777-7777-4777-8777-777777777777','changes','[]'::jsonb) from health_batch));
+select is((select data_revision from public.apple_health_streams where user_id='a1111111-1111-4111-8111-111111111111' and metric='steps'),3::bigint,'empty acknowledgment preserves data revision');
 select public.apple_health_pair('a1111111-1111-4111-8111-111111111111','d2222222-2222-4222-8222-222222222222',repeat('b',64));
 select throws_ok($$select public.apple_health_commit('a1111111-1111-4111-8111-111111111111',repeat('a',64),(select value from health_batch))$$,'42501',null,'replacement invalidates old generation including exact replays');
 select is((select value from public.apple_health_samples where user_id='a1111111-1111-4111-8111-111111111111' and metric='active_energy'),124::float8,'replacement preserves retained records beyond initial window');

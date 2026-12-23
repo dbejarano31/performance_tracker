@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { AccessDenied, createSupabaseBackend, SessionExpired } from '../apps/web/src/lib/backend'
+import { healthDailySummary } from '../packages/metrics/health'
+import type { HealthSample } from '../packages/contracts/health-browser'
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }))
 function setup() {
@@ -20,7 +22,7 @@ function setup() {
   return { client, backend: createSupabaseBackend('https://development.example', 'public-test-key') }
 }
 beforeEach(() => { history.replaceState(null, '', '/'); sessionStorage.clear(); vi.clearAllMocks() })
-afterEach(() => { history.replaceState(null, '', '/'); sessionStorage.clear() })
+afterEach(() => { history.replaceState(null, '', '/'); sessionStorage.clear(); vi.unstubAllGlobals() })
 
 describe('Supabase browser authentication', () => {
   it('notifies identity changes without cancelling work on same-user session reconfirmation', async () => {
@@ -67,6 +69,49 @@ describe('Supabase browser authentication', () => {
     const { client, backend } = setup()
     await expect(backend.load(new AbortController().signal)).rejects.toBeInstanceOf(AccessDenied)
     expect(client.from).not.toHaveBeenCalled()
+  })
+  it('uses the native owner token without persisting or refreshing web credentials', async () => {
+    const postMessage = vi.fn().mockResolvedValue('synthetic-native-access')
+    vi.stubGlobal('webkit', { messageHandlers: { tracker: { postMessage } } })
+    const { client, backend } = setup()
+    const options = vi.mocked(createClient).mock.calls[0][2]!
+    expect(options.auth).toMatchObject({ persistSession: false, autoRefreshToken: false })
+    await expect(backend.load(new AbortController().signal)).rejects.toBeInstanceOf(AccessDenied)
+    expect(client.auth.getUser).toHaveBeenCalledWith('synthetic-native-access')
+    expect(client.auth.getSession).not.toHaveBeenCalled()
+    expect(client.from).not.toHaveBeenCalled()
+    const transport = vi.fn().mockResolvedValue(new Response(null, { status: 200 }))
+    vi.stubGlobal('fetch', transport)
+    const nativeFetch = options.global!.fetch!
+    await nativeFetch('https://development.example/rest/v1/workouts')
+    expect(transport.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer synthetic-native-access')
+    expect(transport.mock.calls[0][1]).toMatchObject({ cache: 'no-store', redirect: 'error' })
+    await expect(nativeFetch('https://other.example/')).rejects.toThrow('Invalid native request destination')
+    expect(transport).toHaveBeenCalledTimes(1)
+    await backend.signOut()
+    expect(postMessage).toHaveBeenLastCalledWith('signout')
+  })
+  it('loads a health range in one query per metric with prior-night awake records and midnight overlaps', async () => {
+    const {client, backend} = setup()
+    const base: HealthSample = {id:'sleep',source_id:'synthetic',connection_id:'connection',metric:'sleep',started_at:'2026-12-09T22:00:00Z',ended_at:'2026-12-10T06:00:00Z',source_bundle_id:'writer',source_name:'Synthetic',source_version:'1',value:null,unit:null,category:'asleep_core',mapping_version:'apple-health.v1',imported_at:'2026-12-10T09:00:00Z'}
+    const rows: HealthSample[]=[base,{...base,id:'awake',category:'awake',started_at:'2026-12-09T23:00:00Z',ended_at:'2026-12-09T23:30:00Z'},{...base,id:'steps',metric:'steps',category:null,value:100,unit:'count',started_at:'2026-12-10T23:30:00Z',ended_at:'2026-12-11T00:30:00Z'}]
+    client.from.mockImplementation(()=>{
+      const filters:Array<(row:HealthSample)=>boolean>=[]
+      const q = {
+        select:()=>q, order:()=>q, range:()=>q,
+        eq:(field:keyof HealthSample,value:string)=>{filters.push(row=>row[field]===value);return q},
+        lt:(field:keyof HealthSample,value:string)=>{filters.push(row=>Date.parse(String(row[field]))<Date.parse(value));return q},
+        gte:(field:keyof HealthSample,value:string)=>{filters.push(row=>Date.parse(String(row[field]))>=Date.parse(value));return q},
+        abortSignal:async()=>{const data=rows.filter(row=>filters.every(filter=>filter(row)));return {data,count:data.length,error:null}},
+      }
+      return q
+    })
+    client.rpc.mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:true,error:null})})
+    const days=await backend.loadHealthRange!('2026-12-10','2026-12-12','UTC',new AbortController().signal)
+    expect(client.from).toHaveBeenCalledTimes(5)
+    expect(healthDailySummary(days['2026-12-10'].samples,'sleep','writer','2026-12-10','UTC').value).toBe(7.5*3600)
+    expect(healthDailySummary(days['2026-12-10'].samples,'steps','writer','2026-12-10','UTC').value).toBeNull()
+    expect(healthDailySummary(days['2026-12-11'].samples,'steps','writer','2026-12-11','UTC').value).toBeNull()
   })
   it('requires a verified server identity rather than trusting a stored session', async () => {
     const { client, backend } = setup()

@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './App'
-import { createSupabaseBackend } from './lib/backend'
+import { createSupabaseBackend, nativeBridge } from './lib/backend'
 import { createFixtureBackend } from './lib/fixtures'
 import './styles.css'
 import './athlete.css'
@@ -16,4 +16,4 @@ if (mode !== 'fixtures' && (mode !== 'supabase' || !url || !key)) {
 } else {
   root.render(<App redesignPreview={mode === 'fixtures' && import.meta.env.VITE_UI_PREVIEW === 'athlete'} backend={mode === 'supabase' ? createSupabaseBackend(url, key) : createFixtureBackend()}/> )
 }
-registerSW({ immediate: true })
+if (!nativeBridge()) registerSW({ immediate: true })

@@ -75,6 +75,8 @@ public struct SyncJournal: Codable, Sendable {
         public var anchor: Data?
         public var pending: HealthBatch?
         public var pendingAnchor: Data?
+        public var lastHistoryRecovery: Date?
+        public var historyRecoveryAnchor: Data?
     }
     public let owner: UUID
     public let device: UUID
@@ -82,6 +84,31 @@ public struct SyncJournal: Codable, Sendable {
     public private(set) var streams: [String: Stream] = [:]
     public init(owner: UUID, device: UUID, generation: Int) { self.owner = owner; self.device = device; self.generation = generation }
     public func stream(_ metric: HealthMetric) -> Stream { streams[metric.rawValue] ?? Stream() }
+    /// Re-read the original fixed window without resetting the acknowledged server sequence.
+    /// A replay upserts existing sample IDs and never infers deletion from absence.
+    public mutating func recoverHistory(owner: UUID, metric: HealthMetric, now: Date) throws -> Bool {
+        guard owner == self.owner else { throw SyncError.wrongOwner }
+        var s = stream(metric)
+        guard s.pending == nil else { throw SyncError.pendingBatch }
+        guard let anchor = s.anchor, s.historyRecoveryAnchor == nil else { return false }
+        if let last = s.lastHistoryRecovery, now.timeIntervalSince(last) < 86400 { return false }
+        s.historyRecoveryAnchor = anchor
+        s.anchor = nil
+        s.lastHistoryRecovery = now
+        streams[metric.rawValue] = s
+        return true
+    }
+    /// Resume the original anchored stream after the historical replay, including concurrent deletions.
+    public mutating func finishHistoryRecovery(owner: UUID, metric: HealthMetric) throws -> Bool {
+        guard owner == self.owner else { throw SyncError.wrongOwner }
+        var s = stream(metric)
+        guard s.pending == nil else { throw SyncError.pendingBatch }
+        guard let original = s.historyRecoveryAnchor else { return false }
+        s.anchor = original
+        s.historyRecoveryAnchor = nil
+        streams[metric.rawValue] = s
+        return true
+    }
     public mutating func enqueue(owner: UUID, metric: HealthMetric, changes: [HealthChange], nextAnchor: Data) throws -> HealthBatch {
         guard owner == self.owner else { throw SyncError.wrongOwner }
         guard changes.count <= 100 else { throw SyncError.oversizedBatch }

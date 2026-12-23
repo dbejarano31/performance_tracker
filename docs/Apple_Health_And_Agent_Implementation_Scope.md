@@ -2,6 +2,14 @@
 
 7 December 2026 · scoped next work, not an implemented connector or approved deployment.
 
+## 23 December 2026 — unified iOS cockpit (T2, T5, AH3)
+
+Daniel requested one installed iOS app that displays activity and health together, with automatic updates and per-metric source settings. The existing native target now presents the React cockpit in an in-app web view and uses the existing Keychain-backed native authentication and HealthKit ingestion. The web view obtains short-lived session access tokens from the native owner session on the exact private origin; refresh/device credentials stay native. Health responses use no-store requests and an ephemeral browser data store. Source choices are saved in owner-specific protected storage on the phone. Connections includes Health permission management and source selection.
+
+The local process checks Hevy connections every 30 seconds, using existing owner/enrollment/generation/lease checks and bounded provider pages. A newest-page check can run every ten minutes independently of the historical cursor. A daily inventory scan retains the original cutoff; deletion reconciliation and verified coverage remain open. The local scheduler uses a generated runtime-only secret and the private proxy does not expose its route. The hub must remain reachable for sync. HealthKit foreground and background observers use acknowledged anchors; iOS delivery and upstream writer availability still determine when new measurements are readable.
+
+This iteration retains the existing four HealthKit metrics and Hevy. Oura direct authorization/ingestion remains setup pending. No new provider permissions, hosted deployment or agent access are included.
+
 ## Agreed direction
 
 Daniel reports that Huawei Health can share data into Apple Health. He approved a **dedicated iPhone companion**, starting with **sleep, steps, active energy and resting heart rate**, where the source actually supplies them. The browser dashboard remains the React PWA. Defer a direct Huawei cloud connector; revisit it only if required metrics/history cannot reach the hub through Apple Health. This changes the roadmap, not the existing Hevy import behavior.
